@@ -1,147 +1,34 @@
 import { useTranslation } from "react-i18next";
-
-function EyeIcon() {
-    return (
-        <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" aria-hidden="true">
-            <path
-                d="M2.5 12s3.5-7 9.5-7 9.5 7 9.5 7-3.5 7-9.5 7-9.5-7-9.5-7Z"
-                stroke="currentColor"
-                strokeWidth="1.8"
-            />
-            <path
-                d="M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4Z"
-                stroke="currentColor"
-                strokeWidth="1.8"
-            />
-        </svg>
-    );
-}
-
-function TargetIcon() {
-    return (
-        <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" aria-hidden="true">
-            <path
-                d="M12 21a9 9 0 1 1 6.36-2.64A8.97 8.97 0 0 1 12 21Z"
-                stroke="currentColor"
-                strokeWidth="1.8"
-            />
-            <path d="M12 16a4 4 0 1 1 0-8 4 4 0 0 1 0 8Z" stroke="currentColor" strokeWidth="1.8" />
-            <path d="M12 12l7-7" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-            <path d="M16 5h3v3" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-        </svg>
-    );
-}
-
-function InfoCard({
-    icon,
-    label,
-    title,
-    body,
-}: {
-    icon: React.ReactNode;
-    label: string;
-    title: string;
-    body: string;
-}) {
-    return (
-        <article
-            className="
-        group relative overflow-hidden rounded-2xl
-        border border-black/10 dark:border-white/10
-        bg-white/70 dark:bg-white/5
-        backdrop-blur-xl
-        shadow-sm dark:shadow-lg
-        transition
-        hover:-translate-y-0.5
-      "
-        >
-            <div className="p-6 md:p-7">
-                <div className="flex items-center gap-3">
-                    <div
-                        className="
-              h-10 w-10 rounded-xl flex items-center justify-center
-              bg-core-brand/12 dark:bg-core-brand/20
-              text-core-brand dark:text-core-textAccent
-              border border-black/5 dark:border-white/10
-            "
-                    >
-                        {icon}
-                    </div>
-
-                    <div className="min-w-0">
-                        <p className="text-[15px] font-semibold tracking-[0.22em] uppercase text-core-textDark dark:text-core-textLight">
-                            {label}
-                        </p>
-                        <h3 className="text-sm md:text-base font-semibold text-core-textDark dark:text-core-textLight text-start">
-                            {title}
-                        </h3>
-                    </div>
-                </div>
-
-                <p className="mt-4 text-sm md:text-base leading-relaxed text-core-textDark/85 dark:text-core-textLight/80 text-start">
-                    {body}
-                </p>
-            </div>
-
-            {/* subtle theme-friendly sheen */}
-            <div className="pointer-events-none absolute inset-0 bg-gradient-to-tr from-transparent via-transparent to-black/5 dark:to-white/10" />
-        </article>
-    );
-}
+import PageHero from "../../brand/PageHero";
+import Tile from "../../brand/Tile";
 
 export default function AboutHeroVisionMission() {
     const { t } = useTranslation();
+    const items = [
+        { key: "vision", tile: { kind: "eye", bg: "purple", fg: "orange", fg2: "peach" } as const },
+        { key: "mission", tile: { kind: "tri", bg: "orange", fg: "purple", fg2: "purple" } as const },
+    ];
 
     return (
-        <section className="py-12 md:py-16">
-            <div className="layout-shell  mx-auto">
-                <div
-                    className="
-            relative overflow-hidden rounded-3xl
-            border border-black/10 dark:border-white/10
-            bg-white/60 dark:bg-black/50
-            backdrop-blur-xl
-          "
-                >
-                    {/* soft decorative blobs (light/dark safe) */}
-                    <div className="pointer-events-none absolute -top-24 -start-24 h-64 w-64 rounded-full bg-core-brand/15 dark:bg-core-brand/20 blur-3xl" />
-                    <div className="pointer-events-none absolute -bottom-24 -end-24 h-64 w-64 rounded-full bg-core-accent/15 dark:bg-core-accent/20 blur-3xl" />
-
-                    <div className="relative p-7 md:p-10">
-                        <div className="grid gap-8 lg:grid-cols-2 lg:gap-12 items-center">
-                            {/* Left: About */}
-                            <div className="space-y-4">
-
-
-                                <h1 className="text-2xl md:text-4xl font-semibold text-core-textDark dark:text-core-textLight text-start">
-                                    {t("aboutPage.hero.title")}
-                                </h1>
-
-                                <p className="text-sm md:text-base leading-relaxed text-core-textDark/85 dark:text-core-textLight/90 text-start">
-                                    {t("aboutPage.hero.body")}
-                                </p>
+        <>
+            <PageHero title={t("aboutPage.hero.title")} lead={t("aboutPage.hero.body")} seed={2} />
+            <section className="mx-auto max-w-7xl px-5 pb-16 md:px-8 md:pb-24">
+                <div className="grid border-t border-c-line md:grid-cols-2">
+                    {items.map((it, i) => (
+                        <article key={it.key} className={`py-8 md:py-12 ${i === 0 ? "md:pe-12" : "border-t border-c-line md:border-s md:border-t-0 md:ps-12"}`}>
+                            <div className="flex items-center gap-4">
+                                <Tile {...it.tile} className="h-10 w-10 md:h-12 md:w-12" />
+                                <h2 className="text-sm font-bold uppercase tracking-[0.2em] text-c-muted">
+                                    <span dir="ltr" className="me-2 tabular-nums">0{i + 1}</span>{t(`aboutPage.${it.key}.title`)}
+                                </h2>
                             </div>
-
-                            {/* Right: Vision / Mission */}
-                            <div className="grid gap-5">
-                                <InfoCard
-                                    icon={<EyeIcon />}
-                                    label={t("aboutPage.vision.title")}
-                                    title={t("")}
-                                    body={t("aboutPage.vision.body")}
-                                />
-
-                                <InfoCard
-                                    icon={<TargetIcon />}
-                                    label={t("aboutPage.mission.title")}
-                                    title={t("")}
-                                    body={t("aboutPage.mission.body")}
-                                />
-                            </div>
-                        </div>
-                    </div>
+                            <p className="mt-5 font-display text-xl font-semibold leading-snug tracking-tight text-c-ink md:text-2xl">
+                                {t(`aboutPage.${it.key}.body`)}
+                            </p>
+                        </article>
+                    ))}
                 </div>
-            </div>
-        </section>
+            </section>
+        </>
     );
 }

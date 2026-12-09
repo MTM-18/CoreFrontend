@@ -22,3 +22,16 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Secrets and server-only files (never commit)
+public/api/config.php
+.env
+.env.*
+!.env.example
+*.zip
+
+# Personal data: graduate certificates live only on the server
+public/uploads/document/certificates/
+
+# Seed dump contains graduate names and birthdates
+database/cms_seed_data.sql

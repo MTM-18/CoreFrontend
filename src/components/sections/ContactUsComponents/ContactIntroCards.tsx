@@ -1,69 +1,46 @@
 import { useTranslation } from "react-i18next";
-import { FiPhone, FiCalendar, FiMessageSquare } from "react-icons/fi";
+import PageHero from "../../brand/PageHero";
 
+/* Contact details as large rows you can act on: tap to call, tap to email. */
 export default function ContactIntroCards() {
     const { t } = useTranslation();
+    const phone = t("contactPage.cards.phone.primary");
+    const email = t("contactPage.cards.email.primary");
 
-    const ITEMS = [
-        { key: "phone", icon: FiPhone },
-        { key: "hours", icon: FiCalendar },
-        { key: "email", icon: FiMessageSquare },
-    ] as const;
+    const rows = [
+        { key: "phone", label: t("contactPage.cards.phone.label"), value: phone, href: `tel:${phone.replace(/\s+/g, "")}`, ltr: true },
+        { key: "email", label: t("contactPage.cards.email.label"), value: email, href: `mailto:${email}`, ltr: true },
+        { key: "hours", label: t("contactPage.cards.hours.label"), value: `${t("contactPage.cards.hours.primary")} · ${t("contactPage.cards.hours.secondary")}` },
+        { key: "address", label: t("home2.address"), value: `${t("footer.location.line1")} ${t("footer.location.line2")} ${t("footer.location.line3")}`, ltr: true, small: true },
+    ];
 
     return (
-        <section className="layout-shell py-16 md:py-20">
-            <div className="max-w-5xl mx-auto text-center mb-10">
-                <h1 className="text-2xl md:text-3xl font-semibold mb-3">
-                    {t("contactPage.intro.title")}
-                </h1>
-                <p className="text-base text-core-textDark dark:text-core-textLight">
-                    {t("contactPage.intro.subtitle")}
-                </p>
-            </div>
-
-            <div className="max-w-6xl mx-auto grid gap-6 md:grid-cols-3">
-                {ITEMS.map(({ key, icon: Icon }) => (
-                    <article
-                        key={key}
-                        className="
-group
-        card-surface rounded-2xl p-6 md:p-7
-        flex flex-col justify-between h-full
-        border border-core-border/60
-        transition-all duration-200
-        hover:border-core-accent hover:bg-core-accent/5
-                        "
-                    >
-                        <div className="flex justify-between items-start mb-4">
-                            <div>
-                                <h3 className="text-lg font-semibold mb-1">
-                                    {t(`contactPage.cards.${key}.label`)}
-                                </h3>
-                                <p className="text-sm text-core-textDark dark:text-core-textLight">
-                                    {t(`contactPage.cards.${key}.primary`)}
-                                </p>
-                                {t(`contactPage.cards.${key}.secondary`) && (
-                                    <p className="mt-1 text-sm font-semibold text-core-accent">
-                                        {t(`contactPage.cards.${key}.secondary`)}
-                                    </p>
-                                )}
+        <>
+            <PageHero title={t("contactPage.intro.title")} lead={t("contactPage.intro.subtitle")} seed={11} />
+            <section className="mx-auto max-w-7xl px-5 pb-12 md:px-8 md:pb-20">
+                <dl className="border-t border-c-line">
+                    {rows.map((r) => {
+                        const value = (
+                            <span dir={r.ltr ? "ltr" : undefined} className={`font-display font-bold tracking-tight text-c-ink ${r.small ? "text-base md:text-xl" : "text-xl md:text-3xl"}`}>
+                                {r.value}
+                            </span>
+                        );
+                        return (
+                            <div key={r.key} className="grid gap-1 border-b border-c-line py-6 md:grid-cols-[220px,1fr] md:items-baseline md:gap-8 md:py-8">
+                                <dt className="text-sm font-semibold text-c-muted">{r.label}</dt>
+                                <dd>
+                                    {r.href ? (
+                                        <a href={r.href} className="group inline-flex items-baseline gap-3">
+                                            <span className="border-b-2 border-transparent transition-colors group-hover:border-c-orange">{value}</span>
+                                            <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" className="shrink-0 text-c-orange transition-transform group-hover:translate-x-1 rtl:-scale-x-100"><path d="M2 8h11M9 4l4 4-4 4" fill="none" stroke="currentColor" strokeWidth="1.8" /></svg>
+                                        </a>
+                                    ) : value}
+                                </dd>
                             </div>
-
-                            <div className="inline-flex items-center justify-center 
-                                            rounded-xl w-10 h-10
-                                            border border-core-border/60
-                                            bg-core-surfaceAlt dark:bg-core-surfaceAltDark
-                                            transition-all duration-200
-                                            group-hover:border-core-accent 
-                                            group-hover:bg-core-accent/10">
-                                <Icon className="text-core-brand 
-                                                 transition-all duration-200 
-                                                 group-hover:text-core-accent" />
-                            </div>
-                        </div>
-                    </article>
-                ))}
-            </div>
-        </section>
+                        );
+                    })}
+                </dl>
+            </section>
+        </>
     );
 }

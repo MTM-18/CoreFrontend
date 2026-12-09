@@ -18,6 +18,7 @@ const LOCAL_SEED_COLLECTIONS: CmsCollection[] = [
     "certificates",
     "workspace_images",
     "gallery",
+    "links",
     "filters",
 ];
 
@@ -38,6 +39,12 @@ export type CertificateVerificationResult = {
     file_url: string;
 };
 
+export type CmsStorageStatus = {
+    storage: "mysql" | "json";
+    database_connected: boolean;
+    message: string;
+};
+
 function normalizeCertificateName(value: string) {
     return value.trim().toLocaleLowerCase().normalize("NFKC").replace(/\s+/g, " ");
 }
@@ -54,6 +61,7 @@ function parseLocalItems(value: string | null): CmsItem[] {
                 certificate_code: typeof item.certificate_code === "string" ? item.certificate_code : "",
                 certificate_type: typeof item.certificate_type === "string" ? item.certificate_type : "",
                 first_name: typeof item.first_name === "string" ? item.first_name : "",
+                icon_key: typeof item.icon_key === "string" ? item.icon_key : "website",
                 birthdate: typeof item.birthdate === "string" ? item.birthdate : "",
                 shorts: Array.isArray(item.shorts) ? item.shorts : [],
             }))
@@ -81,13 +89,13 @@ async function readLocalItems(): Promise<CmsItem[]> {
         const item = { ...candidate, shorts: Array.isArray(candidate.shorts) ? candidate.shorts : [] } as CmsItem;
         return [item, ...items.filter((entry) => entry.id !== item.id || entry.collection !== item.collection)];
     }, []);
-    writeLocalItems(merged);
+    writeLocalItems(merged, false);
     return merged;
 }
 
-function writeLocalItems(items: CmsItem[]) {
+function writeLocalItems(items: CmsItem[], notify = true) {
     localStorage.setItem(DEV_STORAGE_KEY, JSON.stringify(items));
-    window.dispatchEvent(new CustomEvent("core-cms-updated"));
+    if (notify) window.dispatchEvent(new CustomEvent("core-cms-updated"));
 }
 
 function fileAsDataUrl(file: File) {
@@ -149,7 +157,27 @@ export async function login(username: string, password: string) {
     return data.token || "";
 }
 
-export async function listItems(collection: CmsCollection, token?: string) {
+export async function getStorageStatus(token: string): Promise<CmsStorageStatus> {
+    if (import.meta.env.DEV) {
+        return {
+            storage: "json",
+            database_connected: false,
+            message: "Local development uses browser/JSON seed storage.",
+        };
+    }
+    const data = await request<CmsItem & { status?: CmsStorageStatus }>(API_ROOT, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ action: "status" }),
+    });
+    return (data as ApiResponse<CmsItem> & { status?: CmsStorageStatus }).status || {
+        storage: "json",
+        database_connected: false,
+        message: "Storage status is unavailable.",
+    };
+}
+
+export async function listItems(collection: CmsCollection, token?: string, signal?: AbortSignal) {
     if (import.meta.env.DEV) {
         if (token && token !== DEV_TOKEN) throw new Error("Unauthorized. Please sign in again.");
         return (await readLocalItems())
@@ -159,6 +187,7 @@ export async function listItems(collection: CmsCollection, token?: string) {
     const query = new URLSearchParams({ collection });
     if (token) query.set("admin", "1");
     const data = await request<CmsItem>(`${API_ROOT}?${query}`, {
+        signal,
         headers: token ? { Authorization: `Bearer ${token}` } : {},
     });
     return data.items || [];
@@ -169,7 +198,7 @@ export async function listCertificatePrograms(): Promise<CertificateProgramOptio
         const programs = new Map<string, string>();
         (await readLocalItems())
             .filter((item) => item.collection === "certificates" && item.published && item.program)
-            .forEach((item) => programs.set(item.program, item.certificate_type || certificateProgramLabel(item.program)));
+            .forEach((item) => programs.set(item.program, certificateProgramLabel(item.certificate_type || item.program)));
         return [...programs.entries()]
             .map(([value, label]) => ({ value, label }))
             .sort((a, b) => a.label.localeCompare(b.label));
@@ -178,7 +207,12 @@ export async function listCertificatePrograms(): Promise<CertificateProgramOptio
         method: "POST",
         body: JSON.stringify({ action: "certificate_programs" }),
     });
-    return data.items || [];
+    return (data.items || [])
+        .map((item) => ({
+            value: item.value,
+            label: certificateProgramLabel(item.label || item.value),
+        }))
+        .sort((a, b) => a.label.localeCompare(b.label));
 }
 
 export async function verifyCertificate(input: { program: string; fullName: string; birthdate: string }) {
@@ -270,7 +304,7 @@ export async function saveOrder(collection: CmsCollection, ids: string[], token:
     });
 }
 
-export async function uploadMedia(file: File, kind: "image" | "document" | "video", token: string) {
+export async function uploadMedia(file: File, kind: "image" | "document" | "certificate" | "video", token: string) {
     if (import.meta.env.DEV) {
         if (token !== DEV_TOKEN) throw new Error("Unauthorized. Please sign in again.");
         return kind === "image" ? imageAsWebpDataUrl(file) : fileAsDataUrl(file);

@@ -5,9 +5,7 @@ import "./index.css";
 import { BrowserRouter } from "react-router-dom";
 import { ThemeProvider } from "./context/ThemeContext";
 import "./components/language/i18n";
-
-document.documentElement.classList.add("dark");
-localStorage.setItem("theme", "dark");
+import "./lib/motion";
 
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
   <React.StrictMode>

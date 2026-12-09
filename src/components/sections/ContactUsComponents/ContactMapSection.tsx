@@ -1,33 +1,29 @@
 import { useTranslation } from "react-i18next";
+import SectionHead from "../../brand/SectionHead";
 
-const CORE_ISTANBUL_MAP_EMBED =
-    "https://www.google.com/maps?q=41.0117259,28.6544683&z=17&output=embed";
+const LAT_LNG = "41.0117259,28.6544683";
+const CORE_ISTANBUL_MAP_EMBED = `https://www.google.com/maps?q=${LAT_LNG}&z=17&output=embed`;
+const CORE_ISTANBUL_MAP_LINK = `https://www.google.com/maps/search/?api=1&query=${LAT_LNG}`;
 
 export default function ContactMapSection() {
     const { t } = useTranslation();
 
     return (
-        <section className="layout-shell pb-16 md:pb-20">
-            <div className="mx-auto mb-6 max-w-6xl text-center">
-                <h2 className="mb-2 text-2xl font-semibold text-core-textDark dark:text-core-textLight md:text-3xl">
-                    {t("contactPage.map.title")}
-                </h2>
-                <p className="text-sm leading-7 text-core-textMuted dark:text-core-textMutedDark md:text-base">
-                    {t("contactPage.map.subtitle")}
-                </p>
-            </div>
-
-            <div className="mx-auto max-w-6xl overflow-hidden rounded-[32px] border border-black/8 bg-white/80 shadow-sm dark:border-white/10 dark:bg-white/5">
-                <div className="relative w-full pt-[56.25%]">
-                    <iframe
-                        className="absolute inset-0 h-full w-full"
-                        src={CORE_ISTANBUL_MAP_EMBED}
-                        style={{ border: 0 }}
-                        loading="lazy"
-                        allowFullScreen
-                        referrerPolicy="no-referrer-when-downgrade"
-                        title={t("contactPage.map.title")}
-                    />
+        <section className="mx-auto max-w-7xl px-5 pb-16 md:px-8 md:pb-24">
+            <SectionHead
+                title={t("contactPage.map.title")}
+                lead={t("contactPage.map.subtitle")}
+                action={
+                    <a href={CORE_ISTANBUL_MAP_LINK} target="_blank" rel="noopener noreferrer"
+                        className="inline-flex h-12 shrink-0 items-center self-start rounded-full bg-c-orange px-6 text-[15px] font-bold text-[#1E1424] transition-colors hover:bg-[#ff8640] md:self-auto">
+                        {t("home2.openMaps")}
+                    </a>
+                }
+            />
+            <div className="overflow-hidden rounded-[20px] border border-c-line bg-c-surface md:rounded-[28px]">
+                <div className="relative aspect-[4/5] w-full sm:aspect-[16/9]">
+                    <iframe className="absolute inset-0 h-full w-full" src={CORE_ISTANBUL_MAP_EMBED} style={{ border: 0 }} loading="lazy"
+                        allowFullScreen referrerPolicy="no-referrer-when-downgrade" title={t("contactPage.map.title")} />
                 </div>
             </div>
         </section>

@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import PageHero from "../../brand/PageHero";
+import { gsap, useGSAP, MOTION_OK } from "../../../lib/motion";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import type { ComponentType, ReactNode } from "react";
@@ -54,10 +56,8 @@ type Stage = { title: string; desc: string };
 
 function SectionCard({ title, children }: { title?: string; children: ReactNode }) {
     return (
-        <section className="rounded-3xl border border-black/8 bg-white/80 px-5 py-4 shadow-sm dark:border-white/10 dark:bg-white/5 md:px-6 md:py-5">
-            {title ? (
-                <h3 className="mb-3 text-lg font-semibold text-core-textDark dark:text-core-textLight">{title}</h3>
-            ) : null}
+        <section className="rounded-[20px] border border-c-line bg-c-card p-5 md:rounded-[24px] md:p-8">
+            {title ? <h3 className="mb-5 font-display text-lg font-bold tracking-tight text-c-ink md:text-xl">{title}</h3> : null}
             {children}
         </section>
     );
@@ -79,10 +79,10 @@ function SimpleGrid({
                         key={`${label}-${index}`}
                         className="flex items-center gap-3 rounded-2xl  p-4 "
                     >
-                        <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-core-brand/10 text-core-brand dark:bg-core-textAccent/12 dark:text-core-textAccent">
+                        <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-c-purple/10 text-c-purple">
                             <Icon className="text-base" />
                         </div>
-                        <span className="text-sm font-medium leading-6 text-core-textDark dark:text-core-textLight">{label}</span>
+                        <span className="text-sm font-medium leading-6 text-c-ink">{label}</span>
                     </div>
                 );
             })}
@@ -92,21 +92,14 @@ function SimpleGrid({
 
 function StatsGrid({ stats }: { stats: Stat[] }) {
     return (
-        <div className="grid grid-cols-2 gap-3 xl:grid-cols-3">
+        <dl className="grid grid-cols-2 gap-x-6 xl:grid-cols-3">
             {stats.map((stat, index) => (
-                <div
-                    key={`${stat.label}-${index}`}
-                    className="rounded-2xl border-black/8 bg-white/70 p-4 dark:border-white/10 dark:bg-white/5"
-                >
-                    <div className="text-2xl font-semibold text-core-textDark dark:text-core-textLight">
-                        {stat.value}
-                    </div>
-                    <div className="mt-2 text-sm leading-6 text-core-textDark dark:text-core-textLight">
-                        {stat.label}
-                    </div>
+                <div key={`${stat.label}-${index}`} className="flex flex-col-reverse border-t border-c-line py-4">
+                    <dt className="mt-1 text-sm leading-snug text-c-muted">{stat.label}</dt>
+                    <dd className="font-display text-2xl font-bold tracking-tight text-c-purple">{stat.value}</dd>
                 </div>
             ))}
-        </div>
+        </dl>
     );
 }
 
@@ -116,7 +109,7 @@ function LogoGrid({ logos }: { logos: string[] }) {
             {logos.map((src, index) => (
                 <div
                     key={`${src}-${index}`}
-                    className="flex h-32 w-32 shrink-0 snap-start items-center justify-center rounded-2xl border border-black/8 bg-white p-4 shadow-sm dark:border-white/10 sm:h-auto sm:w-auto sm:aspect-square"
+                    className="flex h-32 w-32 shrink-0 snap-start items-center justify-center rounded-2xl border border-c-line bg-white p-4 sm:h-auto sm:w-auto sm:aspect-square"
                 >
                     <img
                         src={src}
@@ -146,13 +139,13 @@ function SectorsGrid({
                 return (
                     <div
                         key={`${label}-${index}`}
-                        className="flex w-[calc(50%-0.5rem)] min-w-[calc(50%-0.5rem)] shrink-0 snap-start flex-col items-center justify-center md:w-auto md:min-w-0"
+                        className="flex w-[calc(50%_-_0.5rem)] min-w-[calc(50%_-_0.5rem)] shrink-0 snap-start flex-col items-center justify-center md:w-auto md:min-w-0"
                     >
-                        <div className="mb-2 flex h-16 w-16 items-center justify-center rounded-3xl bg-core-brand/10 text-core-brand dark:bg-core-textAccent/12 dark:text-core-textAccent">
+                        <div className="mb-2 flex h-16 w-16 items-center justify-center rounded-3xl bg-c-purple/10 text-c-purple">
                             <Icon className="h-8 w-8" />
                         </div>
 
-                        <span className="text-center text-sm font-semibold leading-5 text-core-textDark dark:text-core-textLight">
+                        <span className="text-center text-sm font-semibold leading-5 text-c-ink">
                             {label}
                         </span>
                     </div>
@@ -164,19 +157,18 @@ function SectorsGrid({
 
 function StagesTimeline({ stages }: { stages: Stage[] }) {
     return (
-        <div className="space-y-4">
+        <ol>
             {stages.map((stage, index) => (
-                <div key={`${stage.title}-${index}`} className="flex gap-4 rounded-2xl  border-black/8 p-4">
-                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-core-brand text-sm font-semibold text-white dark:bg-core-textAccent dark:text-black">
-                        {index + 1}
+                <li key={`${stage.title}-${index}`} className="relative flex gap-5 pb-7 last:pb-0">
+                    {index < stages.length - 1 && <span aria-hidden="true" className="absolute bottom-0 top-11 w-px bg-c-line ltr:left-5 rtl:right-5" />}
+                    <span className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-c-orange text-sm font-bold tabular-nums text-[#1E1424]">{index + 1}</span>
+                    <div className="pt-1.5">
+                        <h4 className="text-base font-bold text-c-ink">{stage.title}</h4>
+                        <p className="mt-1.5 text-[15px] leading-relaxed text-c-muted">{stage.desc}</p>
                     </div>
-                    <div>
-                        <h4 className="text-sm font-semibold text-core-textDark dark:text-core-textLight md:text-base">{stage.title}</h4>
-                        <p className="mt-2 text-sm leading-7 text-core-textDark dark:text-core-textLight">{stage.desc}</p>
-                    </div>
-                </div>
+                </li>
             ))}
-        </div>
+        </ol>
     );
 }
 
@@ -186,12 +178,12 @@ function QuotesGrid({ quotes }: { quotes: Quote[] }) {
             {quotes.map((quote, index) => (
                 <div
                     key={`${quote.name}-${index}`}
-                    className="w-[88%] min-w-[88%] shrink-0 snap-start rounded-2xl border border-black/8 bg-white/70 p-4 dark:border-white/10 dark:bg-white/5 md:w-auto md:min-w-0 md:shrink"
+                    className="w-[88%] min-w-[88%] shrink-0 snap-start rounded-2xl border border-c-line bg-c-card p-5 md:w-auto md:min-w-0 md:shrink"
                 >
-                    <p className="text-sm leading-7 text-core-textDark dark:text-core-textLight">
-                        “{quote.text}”
+                    <p className="text-sm leading-7 text-c-ink">
+                        "{quote.text}"
                     </p>
-                    <div className="mt-3 text-sm font-semibold text-core-textDark dark:text-core-textLight">
+                    <div className="mt-3 text-sm font-semibold text-c-ink">
                         {quote.name}
                     </div>
                 </div>
@@ -206,6 +198,16 @@ export default function ProgramsPage() {
     const baseKey = "coreProPage";
     const [active, setActive] = useState<TabKey>("vocational");
     const cmsTestimonials = useCmsItems("program_testimonials");
+    const rootRef = useRef<HTMLElement>(null);
+
+    // New tab content rises in, block by block.
+    useGSAP(() => {
+        const mm = gsap.matchMedia();
+        mm.add(MOTION_OK, () => {
+            gsap.from("[data-prog-panel] > *", { y: 24, autoAlpha: 0, duration: 0.7, stagger: 0.06 });
+        });
+        return () => mm.revert();
+    }, { scope: rootRef, dependencies: [active], revertOnUpdate: true });
 
     const tabRefs = useRef<Record<TabKey, HTMLButtonElement | null>>({
         vocational: null,
@@ -215,7 +217,8 @@ export default function ProgramsPage() {
     });
 
     useEffect(() => {
-        tabRefs.current[active]?.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "center" });
+        const el = tabRefs.current[active];
+        el?.parentElement?.scrollTo({ left: el.offsetLeft - 20, behavior: "smooth" });
     }, [active]);
 
     const getArray = <T,>(key: string): T[] => {
@@ -236,40 +239,30 @@ export default function ProgramsPage() {
     const allLogos = useMemo(() => [...program1Logos, ...program2Logos, ...program3Logos], []);
 
     return (
-        <section dir={isAr ? "rtl" : "ltr"} className="mx-auto w-full max-w-6xl px-4 sm:px-6 lg:px-0">
-            <div className="mb-8 space-y-3">
-                <h1 className="text-3xl font-semibold tracking-tight text-core-textDark dark:text-core-textLight md:text-4xl">
-                    {t(`${baseKey}.title`)}
-                </h1>
-                <p className="max-w-3xl text-sm leading-7 text-core-textDark dark:text-core-textLight md:text-base">
-                    {t(`${baseKey}.subtitle`)}
-                </p>
-            </div>
+        <div dir={isAr ? "rtl" : "ltr"}>
+            <PageHero title={t(`${baseKey}.title`)} lead={t(`${baseKey}.subtitle`)} seed={4} />
+            <section ref={rootRef} className="mx-auto w-full max-w-7xl px-5 pb-8 md:px-8">
 
-            <div className="mb-6 w-full">
-                <div className="flex w-full gap-2 overflow-x-auto rounded-full border border-black/10 bg-white/70 p-1 dark:border-white/10 dark:bg-white/5 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
+            <div className="sticky top-16 z-20 -mx-5 mb-8 border-b border-c-line bg-c-bg/85 px-5 backdrop-blur-md md:static md:bg-transparent md:backdrop-blur-none md:mx-0 md:px-0">
+                <div role="tablist" aria-label={t(`${baseKey}.title`)} className="flex gap-6 overflow-x-auto [scrollbar-width:none] md:gap-10 [&::-webkit-scrollbar]:hidden">
                     {tabs.map((tab) => (
                         <button
                             key={tab.key}
-                            ref={(el) => {
-                                tabRefs.current[tab.key] = el;
-                            }}
+                            ref={(el) => { tabRefs.current[tab.key] = el; }}
                             type="button"
+                            role="tab"
+                            aria-selected={active === tab.key}
                             onClick={() => setActive(tab.key)}
-                            className={[
-                                "min-w-max flex-1 rounded-full px-4 py-2 text-sm font-medium transition sm:min-w-0",
-                                active === tab.key
-                                    ? "bg-core-brand text-white dark:bg-core-textAccent dark:text-black"
-                                    : "text-core-textDark hover:bg-black/5 dark:text-core-textLight dark:hover:bg-white/10",
-                            ].join(" ")}
+                            className={`relative shrink-0 whitespace-nowrap py-4 text-[15px] font-semibold transition-colors md:text-base ${active === tab.key ? "text-c-ink" : "text-c-muted hover:text-c-ink"}`}
                         >
                             {tab.label}
+                            <span aria-hidden="true" className={`absolute inset-x-0 -bottom-px h-[3px] rounded-full bg-c-orange transition-transform duration-500 ease-expo ${active === tab.key ? "scale-x-100" : "scale-x-0"}`} />
                         </button>
                     ))}
                 </div>
             </div>
 
-            <div className="space-y-4">
+            <div data-prog-panel role="tabpanel" className="space-y-4 md:space-y-6">
                 {active === "vocational" && (
                     <Vocational
                         t={t}
@@ -296,7 +289,8 @@ export default function ProgramsPage() {
                     <InternshipProgram isAr={isAr} />
                 )}
             </div>
-        </section>
+            </section>
+        </div>
     );
 }
 
@@ -317,11 +311,11 @@ function Vocational({
     return (
         <div className="space-y-4">
             <SectionCard>
-                <h2 className="text-xl font-semibold text-core-textDark dark:text-core-textLight">
+                <h2 className="text-xl font-medium text-c-ink md:text-[22px]">
                     {t(`${baseKey}.vocational.title`)}
                 </h2>
-                <p className="mt-3 text-sm leading-7 text-core-textDark dark:text-core-textLight">
-                    <span className="font-semibold text-core-textDark dark:text-core-textLight">{t(`${baseKey}.vocational.aboutTitle`)}: </span>
+                <p className="mt-3 text-sm leading-7 text-c-ink">
+                    <span className="font-semibold text-c-ink">{t(`${baseKey}.vocational.aboutTitle`)}: </span>
                     {t(`${baseKey}.vocational.about`)}
                 </p>
             </SectionCard>
@@ -360,11 +354,11 @@ function AdvancedVocational({
     return (
         <div className="space-y-4">
             <SectionCard>
-                <h2 className="text-xl font-semibold text-core-textDark dark:text-core-textLight">
+                <h2 className="text-xl font-semibold text-c-ink">
                     {t(`${baseKey}.advanced.title`)}
                 </h2>
-                <p className="mt-3 text-sm leading-7 text-core-textDark dark:text-core-textLight">
-                    <span className="font-semibold text-core-textDark dark:text-core-textLight">{t(`${baseKey}.advanced.aboutTitle`)}: </span>
+                <p className="mt-3 text-sm leading-7 text-c-ink">
+                    <span className="font-semibold text-c-ink">{t(`${baseKey}.advanced.aboutTitle`)}: </span>
                     {t(`${baseKey}.advanced.about`)}
                 </p>
             </SectionCard>
@@ -398,11 +392,11 @@ function Entrepreneurship({
     return (
         <div className="space-y-4">
             <SectionCard>
-                <h2 className="text-xl font-semibold text-core-textDark dark:text-core-textLight">
+                <h2 className="text-xl font-semibold text-c-ink">
                     {t(`${baseKey}.entrepreneurship.title`)}
                 </h2>
-                <p className="mt-3 text-sm leading-7 text-core-textDark dark:text-core-textLight">
-                    <span className="font-semibold text-core-textDark dark:text-core-textLight">{t(`${baseKey}.entrepreneurship.aboutTitle`)}: </span>
+                <p className="mt-3 text-sm leading-7 text-c-ink">
+                    <span className="font-semibold text-c-ink">{t(`${baseKey}.entrepreneurship.aboutTitle`)}: </span>
                     {t(`${baseKey}.entrepreneurship.about`)}
                 </p>
             </SectionCard>
@@ -433,7 +427,7 @@ function Entrepreneurship({
 const INTERNSHIP_CONTENT = {
     en: {
         title: "Training and Workplace Immersion Program",
-        intro: "Core Istanbul’s practical training program gives youth, students, and graduates the opportunity to gain real professional experience in a structured work environment. Participants contribute to training programs, project management, marketing, design, monitoring and evaluation, and communication with beneficiaries and partners.",
+        intro: "Core Istanbul's practical training program gives youth, students, and graduates the opportunity to gain real professional experience in a structured work environment. Participants contribute to training programs, project management, marketing, design, monitoring and evaluation, and communication with beneficiaries and partners.",
         goal: "The program develops practical skills and improves readiness for the labor market through an applied experience that combines learning, responsibility, and teamwork.",
         offersTitle: "What does the program offer?",
         offers: [
@@ -489,13 +483,13 @@ function InternshipProgram({ isAr }: { isAr: boolean }) {
         <div className="space-y-4">
             <SectionCard>
                 <div>
-                    <h2 className="text-xl font-semibold text-core-textDark dark:text-core-textLight md:text-2xl">
+                    <h2 className="text-xl font-semibold text-c-ink md:text-2xl">
                         {content.title}
                     </h2>
-                    <p className="mt-4 text-sm leading-8 text-core-textDark dark:text-core-textLight">
+                    <p className="mt-4 text-sm leading-8 text-c-ink">
                         {content.intro}
                     </p>
-                    <p className="mt-3 text-sm leading-8 text-core-textDark dark:text-core-textLight">
+                    <p className="mt-3 text-sm leading-8 text-c-ink">
                         {content.goal}
                     </p>
                 </div>
@@ -511,7 +505,7 @@ function InternshipProgram({ isAr }: { isAr: boolean }) {
                             <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-core-accent/15 text-core-accent">
                                 <FaStar className="text-xs" />
                             </div>
-                            <p className="text-sm leading-7 text-core-textDark dark:text-core-textLight">{item}</p>
+                            <p className="text-sm leading-7 text-c-ink">{item}</p>
                         </div>
                     ))}
                 </div>
@@ -529,7 +523,7 @@ function InternshipProgram({ isAr }: { isAr: boolean }) {
                                 <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-core-brand text-white dark:bg-core-textAccent dark:text-black">
                                     <Icon />
                                 </div>
-                                <span className="text-sm font-semibold leading-6 text-core-textDark dark:text-core-textLight">
+                                <span className="text-sm font-semibold leading-6 text-c-ink">
                                     {field}
                                 </span>
                             </div>

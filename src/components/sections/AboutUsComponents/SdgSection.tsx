@@ -1,4 +1,5 @@
-import { useRef, useState, type PointerEvent as ReactPointerEvent, type WheelEvent as ReactWheelEvent } from "react";
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type WheelEvent as ReactWheelEvent } from "react";
+import SectionHead from "../../brand/SectionHead";
 import { useTranslation } from "react-i18next";
 import { FaChevronLeft, FaChevronRight } from "react-icons/fa";
 import goal01Symbol from "../../../assets/sdg/goal-01-symbol.png";
@@ -140,6 +141,8 @@ export default function SdgSection() {
     const wheelRef = useRef<HTMLDivElement | null>(null);
     const wheelDeltaRef = useRef(0);
     const wheelTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const interactionTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const [isInteracting, setIsInteracting] = useState(false);
     const dragRef = useRef({
         active: false,
         moved: false,
@@ -150,7 +153,16 @@ export default function SdgSection() {
 
     const activeGoal = GOALS[selectedIndex];
 
+    const pauseAutoRotate = () => {
+        setIsInteracting(true);
+        if (interactionTimerRef.current) clearTimeout(interactionTimerRef.current);
+        interactionTimerRef.current = setTimeout(() => {
+            setIsInteracting(false);
+        }, 5000);
+    };
+
     const selectGoal = (index: number) => {
+        pauseAutoRotate();
         const nextIndex = wrapIndex(index);
         setSelectedIndex(nextIndex);
         setDragOffset(0);
@@ -158,6 +170,7 @@ export default function SdgSection() {
 
     const startDrag = (event: ReactPointerEvent<HTMLDivElement>) => {
         if (event.pointerType === "mouse" && event.button !== 0) return;
+        pauseAutoRotate();
         dragRef.current = {
             active: true,
             moved: false,
@@ -196,6 +209,7 @@ export default function SdgSection() {
 
     const handleWheel = (event: ReactWheelEvent<HTMLDivElement>) => {
         event.preventDefault();
+        pauseAutoRotate();
         wheelDeltaRef.current += event.deltaY;
 
         if (wheelTimerRef.current) clearTimeout(wheelTimerRef.current);
@@ -208,23 +222,30 @@ export default function SdgSection() {
         }, 70);
     };
 
+    useEffect(() => {
+        if (isInteracting) return;
+
+        const autoRotate = setInterval(() => {
+            setSelectedIndex((current) => wrapIndex(current + 1));
+            setDragOffset(0);
+        }, 3500);
+
+        return () => clearInterval(autoRotate);
+    }, [isInteracting]);
+
+    useEffect(() => {
+        return () => {
+            if (interactionTimerRef.current) clearTimeout(interactionTimerRef.current);
+            if (wheelTimerRef.current) clearTimeout(wheelTimerRef.current);
+        };
+    }, []);
+
     return (
-        <section className="py-10 md:py-14" dir={isAr ? "rtl" : "ltr"}>
-            <div className="layout-shell mx-auto">
-                <div className="px-1 md:px-2">
-                    <div className="max-w-3xl">
-                        <span className="text-xs font-semibold uppercase tracking-[0.22em] text-core-textAccent">
-                            {isAr ? "أثرنا" : "Our Impact"}
-                        </span>
-                        <h2 className="mt-3 text-2xl font-semibold text-white md:text-3xl">
-                            {isAr ? "أهداف التنمية المستدامة" : "Sustainable Development Goals"}
-                        </h2>
-                        <p className="mt-3 text-sm leading-7 text-white/70 md:text-base">
-                            {isAr
-                                ? "حرّك العجلة لاستكشاف الأهداف التي تدعمها برامج Core Istanbul."
-                                : "Scroll or use the arrows to explore the goals supported by Core Istanbul programs."}
-                        </p>
-                    </div>
+        <section className="border-t border-c-line py-16 md:py-24" dir={isAr ? "rtl" : "ltr"}>
+            <div className="mx-auto max-w-7xl px-5 md:px-8">
+                <div>
+                    <SectionHead className="!mb-0" title={isAr ? "أهداف التنمية المستدامة" : "Sustainable Development Goals"}
+                        lead={isAr ? "حرّك العجلة لاستكشاف الأهداف التي تدعمها برامج كور إسطنبول." : "Scroll or use the arrows to explore the goals supported by Core Istanbul programs."} />
 
                     <div className="mt-5 overflow-hidden">
                         <div className="grid xl:min-h-[640px] xl:grid-cols-[minmax(600px,1.08fr),minmax(420px,0.92fr)]">
@@ -269,7 +290,7 @@ export default function SdgSection() {
                                                         dragRef.current.moved = false;
                                                     }}
                                                     className={[
-                                                        "absolute top-1/2 flex items-center overflow-hidden rounded-[18px] px-5 text-start text-white",
+                                                        "absolute top-1/2 flex items-center overflow-hidden rounded-[18px] px-5 text-start text-c-ink",
                                                         "transition-[transform,width,height,opacity] duration-500 ease-[cubic-bezier(.22,1,.36,1)]",
                                                         "focus-visible:z-20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white sm:px-7",
                                                         isActive
@@ -327,25 +348,25 @@ export default function SdgSection() {
                                         type="button"
                                         onClick={() => selectGoal(selectedIndex - 1)}
                                         aria-label={isAr ? "الهدف السابق" : "Previous goal"}
-                                        className="grid h-11 w-11 place-items-center rounded-full border border-white/15 bg-black/30 text-white transition hover:bg-white/10"
+                                        className="grid h-11 w-11 place-items-center rounded-full border border-white/20 bg-[#1E1424]/60 text-white transition hover:bg-c-card"
                                     >
                                         <FaChevronLeft />
                                     </button>
-                                    <span className="text-xs text-white/55">
+                                    <span className="text-xs text-c-muted">
                                         {isAr ? "اسحب أو استخدم الأسهم" : "Drag or use the arrows"}
                                     </span>
                                     <button
                                         type="button"
                                         onClick={() => selectGoal(selectedIndex + 1)}
                                         aria-label={isAr ? "الهدف التالي" : "Next goal"}
-                                        className="grid h-11 w-11 place-items-center rounded-full border border-white/15 bg-black/30 text-white transition hover:bg-white/10"
+                                        className="grid h-11 w-11 place-items-center rounded-full border border-white/20 bg-[#1E1424]/60 text-white transition hover:bg-c-card"
                                     >
                                         <FaChevronRight />
                                     </button>
                                 </div>
                             </div>
 
-                            <article className="relative flex min-h-[420px] overflow-hidden px-7 py-10 text-white md:px-10 xl:min-h-[640px]">
+                            <article className="relative flex min-h-[420px] overflow-hidden px-7 py-10 text-c-ink md:px-10 xl:min-h-[640px]">
                                 <div className="relative flex w-full flex-col justify-center">
                                     <div className="flex items-center gap-4">
                                         <div className="text-7xl font-black leading-none text-white/10 md:text-8xl">
@@ -353,7 +374,7 @@ export default function SdgSection() {
                                         </div>
                                         <div className="flex items-center gap-3" style={{ color: activeGoal.color }}>
                                             <GoalSymbol goal={activeGoal} className="h-14 w-16" />
-                                            <h3 className="text-2xl font-bold leading-tight text-white md:text-3xl">
+                                            <h3 className="text-xl font-bold leading-tight text-c-ink md:text-2xl">
                                                 {activeGoal.title[lang]}
                                             </h3>
                                         </div>
@@ -368,7 +389,7 @@ export default function SdgSection() {
                                             style={{ borderColor: activeGoal.color }}
                                         />
                                     </div>
-                                    <p className="mt-5 max-w-xl text-base leading-8 text-white/80 md:text-lg md:leading-9">
+                                    <p className="mt-5 max-w-xl text-base leading-8 text-c-ink/80 md:text-lg md:leading-9">
                                         {activeGoal.description[lang]}
                                     </p>
                                     <div className="mt-10 flex max-w-xl items-center justify-center gap-2">
@@ -385,7 +406,7 @@ export default function SdgSection() {
                                                 style={index === selectedIndex ? { backgroundColor: activeGoal.color } : undefined}
                                             />
                                         ))}
-                                        <span className="ms-3 text-xs font-semibold text-white/45">
+                                        <span className="ms-3 text-xs font-semibold text-c-muted">
                                             {selectedIndex + 1} / {GOALS.length}
                                         </span>
                                     </div>

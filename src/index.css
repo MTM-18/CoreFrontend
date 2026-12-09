@@ -1,14 +1,22 @@
 /* 1) Import custom CSS BEFORE Tailwind layers */
+@import "./styles/theme.css";
 @import "./styles/tokens.css";
-@import url('https://fonts.googleapis.com/css2?family=Cairo:wght@200..1000&family=Quicksand:wght@300..700&display=swap');
 
 
+/* Brand fonts: Montserrat (EN), Almarai (AR). Dubai is added once its files arrive. */
 html[lang="ar"] body {
-  font-family: "Cairo", sans-serif;
+  font-family: "Almarai", "Montserrat", sans-serif;
 }
 
 html[lang="en"] body {
-  font-family: "Quicksand", sans-serif;
+  font-family: "Montserrat", "Almarai", sans-serif;
+}
+
+/* Tailwind font-display / font-body name Montserrat first; in Arabic, Almarai must lead
+   so numbers and Latin words in Arabic headings match the Arabic text. */
+html[lang="ar"] .font-display,
+html[lang="ar"] .font-body {
+  font-family: "Almarai", "Montserrat", sans-serif;
 }
 
 /* 2) Tailwind layers */
@@ -23,14 +31,22 @@ html {
 }
 
 body {
-  @apply bg-core-darkBg text-core-textLight antialiased;
+  @apply bg-c-bg text-c-ink antialiased;
+  transition: background-color 0.3s ease, color 0.3s ease;
   margin: 0;
   overflow-x: hidden;
 }
 
+/* Reduced motion: GSAP effects are already off (MOTION_OK in lib/motion.ts).
+   This also stops CSS loops (scroll hint, loading pulse) and slides/fades on hover. */
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
+  }
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
 }
 
@@ -46,3 +62,11 @@ body {
         border-inline-start-width: 1px;
     }
 }
+
+@keyframes scrollhint {
+  0% { transform: translateY(-100%); }
+  100% { transform: translateY(200%); }
+}
+
+/* SplitText line masks */
+.reveal-line { padding-bottom: 0.06em; }

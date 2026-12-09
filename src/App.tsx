@@ -12,27 +12,31 @@ const SuccessStoriesPage = lazy(() => import("./pages/SuccessStoriesPage"));
 const ReportsPage = lazy(() => import("./pages/ReportsPage"));
 const CertificatesPage = lazy(() => import("./pages/CertificatesPage"));
 const AdminPage = lazy(() => import("./pages/AdminPage"));
+const LinksPage = lazy(() => import("./pages/LinksPage"));
 
 import Navbar from "./components/layout/Navbar";
 import Footer from "./components/layout/Footer";
-import BackgroundOrbits from "./components/layout/BackgroundOrbits";
 import RouteScrollManager from "./components/layout/RouteScrollManager";
+import PageWipe from "./components/layout/PageWipe";
+import SeoManager from "./components/layout/SeoManager";
 
 function RouteLoader() {
     return (
-        <div className="min-h-[40vh] flex items-center justify-center">
-            Loading...
+        <div className="flex min-h-[60vh] items-center justify-center" role="status" aria-label="Loading">
+            <span className="h-6 w-6 animate-spin rounded-full border-2 border-c-line border-t-c-orange" />
         </div>
     );
 }
 
 function SiteLayout() {
     return (
-        <div className="app-shell min-h-screen flex flex-col text-core-textDark dark:text-core-textLight">
+        <div className="app-shell relative isolate flex min-h-screen flex-col bg-c-bg text-c-ink">
+            {/* Brand glow behind every page; fixed, so it stays with you as you scroll. */}
+            <div aria-hidden="true" className="core-glow core-glow-page" />
             <RouteScrollManager />
-            <BackgroundOrbits />
+            <PageWipe />
             <Navbar />
-            <main className="flex-1 pt-16">
+            <main className="flex-1 pt-16 md:pt-[72px]">
                 <Suspense fallback={<RouteLoader />}>
                     <Outlet />
                 </Suspense>
@@ -44,6 +48,8 @@ function SiteLayout() {
 
 export default function App() {
     return (
+        <>
+        <SeoManager />
         <Routes>
             <Route
                 path="/admin"
@@ -61,31 +67,41 @@ export default function App() {
                     </Suspense>
                 }
             />
+            <Route
+                path="/links"
+                element={
+                    <Suspense fallback={<RouteLoader />}>
+                        <LinksPage />
+                    </Suspense>
+                }
+            />
+            <Route path="/linktree" element={<Navigate to="/links" replace />} />
 
-            <Route path="/home" element={<SiteLayout />}>
-                <Route index element={<HomePage />} />
-                <Route path="product" element={<ProductPage />} />
-                <Route path="workspace" element={<WorkspacePage />} />
-                <Route path="about" element={<AboutPage />} />
-                <Route path="contact" element={<ContactPage />} />
-                <Route path="podcast" element={<PodcastPage />} />
-                <Route path="reports" element={<ReportsPage />} />
-                <Route path="stories" element={<SuccessStoriesPage />} />
-                <Route path="certificates" element={<CertificatesPage />} />
-                <Route path="blog" element={<Navigate to="/home/stories" replace />} />
+            {/* Short URLs. /home stays the homepage because / is the globe landing. */}
+            <Route element={<SiteLayout />}>
+                <Route path="/home" element={<HomePage />} />
+                <Route path="/about" element={<AboutPage />} />
+                <Route path="/programs" element={<ProductPage />} />
+                <Route path="/workspace" element={<WorkspacePage />} />
+                <Route path="/stories" element={<SuccessStoriesPage />} />
+                <Route path="/podcast" element={<PodcastPage />} />
+                <Route path="/reports" element={<ReportsPage />} />
+                <Route path="/certificates" element={<CertificatesPage />} />
+                <Route path="/contact" element={<ContactPage />} />
             </Route>
 
-            <Route path="/product" element={<Navigate to="/home/product" replace />} />
-            <Route path="/workspace" element={<Navigate to="/home/workspace" replace />} />
-            <Route path="/about" element={<Navigate to="/home/about" replace />} />
-            <Route path="/contact" element={<Navigate to="/home/contact" replace />} />
-            <Route path="/podcast" element={<Navigate to="/home/podcast" replace />} />
-            <Route path="/reports" element={<Navigate to="/home/reports" replace />} />
-            <Route path="/stories" element={<Navigate to="/home/stories" replace />} />
-            <Route path="/certificates" element={<Navigate to="/home/certificates" replace />} />
-            <Route path="/blog" element={<Navigate to="/home/stories" replace />} />
+            {/* Old addresses keep working (shared links, bookmarks, search results). */}
+            <Route path="/home/product" element={<Navigate to="/programs" replace />} />
+            <Route path="/home/programs" element={<Navigate to="/programs" replace />} />
+            <Route path="/product" element={<Navigate to="/programs" replace />} />
+            <Route path="/home/blog" element={<Navigate to="/stories" replace />} />
+            <Route path="/blog" element={<Navigate to="/stories" replace />} />
+            {["about", "workspace", "stories", "podcast", "reports", "certificates", "contact"].map((p) => (
+                <Route key={p} path={`/home/${p}`} element={<Navigate to={`/${p}`} replace />} />
+            ))}
 
             <Route path="*" element={<Navigate to="/home" replace />} />
         </Routes>
+        </>
     );
 }

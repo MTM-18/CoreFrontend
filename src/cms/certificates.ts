@@ -21,7 +21,8 @@ export type CertificateProgramOption = {
 };
 
 export function certificateProgramLabel(value: string) {
-    return CERTIFICATE_PROGRAM_LABELS[value] || stripCertificateWord(value) || "No certificate type";
+    const trimmed = value.trim();
+    return CERTIFICATE_PROGRAM_LABELS[trimmed] || stripCertificateWord(trimmed) || "No certificate type";
 }
 
 export function defaultCertificatePrograms() {
@@ -44,5 +45,9 @@ export function normalizeCertificateLookup(value: string) {
 }
 
 function stripCertificateWord(value: string) {
-    return value.replace(/\s*Certificate(s)?\b/gi, "").replace(/\s+-\s+/g, " - ").trim();
+    return value
+        .replace(/[-_\s]*Certificate(s)?\b/gi, "")
+        .replace(/[-_]+/g, " ")
+        .replace(/\s+/g, " ")
+        .trim();
 }

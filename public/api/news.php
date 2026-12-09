@@ -24,7 +24,7 @@ function db_configured(): bool
 function table_name(): string
 {
     $prefix = defined('CMS_DB_TABLE_PREFIX') ? preg_replace('/[^a-zA-Z0-9_]/', '', CMS_DB_TABLE_PREFIX) : '';
-    return $prefix . 'cms_items';
+    return $prefix . 'cms_news';
 }
 
 if (db_configured()) {
@@ -36,7 +36,7 @@ if (db_configured()) {
             PDO::ATTR_EMULATE_PREPARES => false,
         ]);
         $table = table_name();
-        $statement = $pdo->prepare("SELECT * FROM `$table` WHERE `collection` = 'news' AND `published` = 1 ORDER BY `sort_order` ASC, `published_at` DESC LIMIT :limit");
+        $statement = $pdo->prepare("SELECT * FROM `$table` WHERE `published` = 1 ORDER BY `sort_order` ASC, `published_at` DESC LIMIT :limit");
         $statement->bindValue('limit', $limit, PDO::PARAM_INT);
         $statement->execute();
         $items = $statement->fetchAll();

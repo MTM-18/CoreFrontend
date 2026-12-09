@@ -9,16 +9,28 @@ export default {
     theme: {
         extend: {
             colors: {
+                c: {
+                    bg: "rgb(var(--c-bg) / <alpha-value>)",
+                    surface: "rgb(var(--c-surface) / <alpha-value>)",
+                    card: "rgb(var(--c-card) / <alpha-value>)",
+                    ink: "rgb(var(--c-ink) / <alpha-value>)",
+                    muted: "rgb(var(--c-muted) / <alpha-value>)",
+                    line: "rgb(var(--c-line) / <alpha-value>)",
+                    purple: "rgb(var(--c-purple) / <alpha-value>)",
+                    orange: "rgb(var(--c-orange) / <alpha-value>)",
+                    peach: "rgb(var(--c-peach) / <alpha-value>)",
+                    band: "rgb(var(--c-band) / <alpha-value>)",
+                },
                 core: {
                     /* -----------------------------------------------------
                        BRAND COLORS
                     ----------------------------------------------------- */
-                    brand: "#6A1B9A",
-                    brandLight: "#9C4DCC",
-                    brandDark: "#4A0A70",
+                    brand: "#6F2B90",
+                    brandLight: "#A46BC4",
+                    brandDark: "#4E1A67",
 
-                    accent: "#F37B27",
-                    accentDark: "#C45F1D",
+                    accent: "#F36F21",
+                    accentDark: "#C9561A",
 
                     /* -----------------------------------------------------
                        LIGHT MODE SURFACES
@@ -31,24 +43,31 @@ export default {
                     /* -----------------------------------------------------
                        DARK MODE SURFACES
                     ----------------------------------------------------- */
-                    darkBg: "#121212",
-                    darkSurface: "#39107cff",
-                    darkBorder: "#2A2A2A",
-                    darkCard: "#181818",
+                    darkBg: "#150A1D",
+                    darkSurface: "#1C0E26",
+                    darkBorder: "#3A2547",
+                    darkCard: "#22122D",
 
                     /* -----------------------------------------------------
                        TEXT COLORS
                     ----------------------------------------------------- */
                     textDark: "#000000",
                     textLight: "#FFFFFF",
-                    textMuted: "#A1A1A1",
-                    textAccent: "#F37B27"
+                    textMuted: "#808284",
+                    textAccent: "#F36F21"
                 },
             },
 
             /* ---------------------------------------------------------
                RADIUS (for cards, buttons, modals)
             --------------------------------------------------------- */
+            fontFamily: {
+                display: ["Montserrat", "Almarai", "system-ui", "sans-serif"],
+                body: ["Montserrat", "Almarai", "system-ui", "sans-serif"],
+            },
+            transitionTimingFunction: {
+                expo: "cubic-bezier(0.16, 1, 0.3, 1)",
+            },
             borderRadius: {
                 card: "16px",
                 button: "8px",

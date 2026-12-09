@@ -31,7 +31,7 @@
 
 /* Card surface */
 .card-surface {
-    @apply bg-core-lightCard dark:bg-core-darkCard shadow-card rounded-card;
+    @apply bg-c-card border border-c-line rounded-card;
 }
 
 /* Muted text */

@@ -11,7 +11,7 @@ if (!is_file($configFile)) {
 }
 require $configFile;
 
-const COLLECTIONS = ['news', 'home_testimonials', 'program_testimonials', 'team', 'podcasts', 'reports', 'stories', 'certificates', 'workspace_images', 'gallery', 'filters'];
+const COLLECTIONS = ['news', 'home_testimonials', 'program_testimonials', 'team', 'podcasts', 'reports', 'stories', 'certificates', 'workspace_images', 'gallery', 'links', 'filters'];
 
 function respond(int $status, array $payload): void
 {
@@ -43,17 +43,125 @@ function bearer_token(): string
     return '';
 }
 
+function signing_key(string $purpose): string
+{
+    // Bound to the admin password: changing the password or CMS_SECRET invalidates every issued token.
+    $passwordMaterial = (defined('ADMIN_PASSWORD_HASH') ? ADMIN_PASSWORD_HASH : '')
+        . '|' . (defined('ADMIN_PASSWORD_PBKDF2') ? ADMIN_PASSWORD_PBKDF2 : '');
+    return hash_hmac('sha256', $purpose . '|' . $passwordMaterial, CMS_SECRET);
+}
+
 function token_for(string $username, int $expires): string
 {
     $payload = base64_encode(json_encode(['user' => $username, 'exp' => $expires]));
-    $signature = hash_hmac('sha256', $payload, CMS_SECRET);
+    $signature = hash_hmac('sha256', $payload, signing_key('admin'));
     return $payload . '.' . $signature;
+}
+
+function client_ip(): string
+{
+    return (string) ($_SERVER['REMOTE_ADDR'] ?? 'unknown');
+}
+
+/* Simple file-based rate limiter, stored in the web-denied CMS storage folder. */
+function rate_limit_file(string $bucket): ?string
+{
+    if (!defined('CMS_DATA_DIR')) return null;
+    $folder = CMS_DATA_DIR . '/ratelimit';
+    if (!is_dir($folder) && !@mkdir($folder, 0755, true) && !is_dir($folder)) return null;
+    return $folder . '/' . hash('sha256', $bucket . '|' . client_ip()) . '.json';
+}
+
+function rate_limit_hits(string $bucket, int $window): array
+{
+    $file = rate_limit_file($bucket);
+    if ($file === null || !is_file($file)) return [];
+    $hits = json_decode((string) @file_get_contents($file), true);
+    $now = time();
+    return array_values(array_filter(is_array($hits) ? $hits : [], function ($t) use ($now, $window): bool {
+        return is_int($t) && $t > $now - $window;
+    }));
+}
+
+function rate_limit_check(string $bucket, int $max, int $window, string $message): void
+{
+    if (count(rate_limit_hits($bucket, $window)) >= $max) {
+        header('Retry-After: ' . $window);
+        respond(429, ['ok' => false, 'message' => $message]);
+    }
+}
+
+function rate_limit_record(string $bucket, int $window): void
+{
+    $file = rate_limit_file($bucket);
+    if ($file === null) return;
+    $hits = rate_limit_hits($bucket, $window);
+    $hits[] = time();
+    @file_put_contents($file, json_encode($hits), LOCK_EX);
+}
+
+function rate_limit_clear(string $bucket): void
+{
+    $file = rate_limit_file($bucket);
+    if ($file !== null && is_file($file)) @unlink($file);
+}
+
+const CERTIFICATE_LINK_TTL = 15 * 60;
+
+function signed_certificate_url(string $id): string
+{
+    $expires = time() + CERTIFICATE_LINK_TTL;
+    $signature = hash_hmac('sha256', $id . '|' . $expires, signing_key('certificate'));
+    return '/api/cms.php?' . http_build_query(['action' => 'certificate_file', 'id' => $id, 'exp' => $expires, 'sig' => $signature]);
+}
+
+function is_local_upload(string $path): bool
+{
+    return strpos($path, rtrim(CMS_UPLOAD_URL, '/') . '/') === 0;
+}
+
+function certificate_file_url(array $item): string
+{
+    $mediaPath = (string) ($item['media_path'] ?? '');
+    if ($mediaPath !== '' && is_local_upload($mediaPath)) return signed_certificate_url((string) ($item['id'] ?? ''));
+    if ($mediaPath !== '') return clean_string($mediaPath, 2000);
+    return clean_string((string) ($item['external_url'] ?? ''), 2000);
+}
+
+function serve_certificate_file(): void
+{
+    $id = clean_string($_GET['id'] ?? '', 100);
+    $expires = (int) ($_GET['exp'] ?? 0);
+    $signature = (string) ($_GET['sig'] ?? '');
+    $expected = hash_hmac('sha256', $id . '|' . $expires, signing_key('certificate'));
+    if ($id === '' || $expires < time() || !hash_equals($expected, $signature)) {
+        respond(403, ['ok' => false, 'message' => 'This certificate link has expired. Please verify again.']);
+    }
+    $item = find_item('certificates', $id);
+    $mediaPath = (string) ($item['media_path'] ?? '');
+    if ($item === null || $mediaPath === '' || !is_local_upload($mediaPath)) {
+        respond(404, ['ok' => false, 'message' => 'Certificate file not found.']);
+    }
+    $relative = rawurldecode(substr($mediaPath, strlen(rtrim(CMS_UPLOAD_URL, '/'))));
+    $root = realpath(CMS_UPLOAD_DIR . '/document');
+    $file = realpath(CMS_UPLOAD_DIR . $relative);
+    if ($root === false || $file === false || strpos($file, $root . DIRECTORY_SEPARATOR) !== 0 || !is_file($file)) {
+        respond(404, ['ok' => false, 'message' => 'Certificate file not found.']);
+    }
+    $name = preg_replace('/[^\w\-. ]+/u', '', (string) ($item['title_en'] ?: 'certificate')) ?: 'certificate';
+    header('Content-Type: application/pdf');
+    header('Content-Length: ' . filesize($file));
+    header('Content-Disposition: inline; filename="' . $name . '.pdf"');
+    header('Cache-Control: private, no-store');
+    header('X-Robots-Tag: noindex');
+    readfile($file);
+    exit;
 }
 
 function require_admin(): void
 {
     $parts = explode('.', bearer_token(), 2);
-    if (count($parts) !== 2 || !hash_equals(hash_hmac('sha256', $parts[0], CMS_SECRET), $parts[1])) {
+    if (count($parts) !== 2 || !hash_equals(hash_hmac('sha256', $parts[0], signing_key('admin')), $parts[1])) {
         respond(401, ['ok' => false, 'message' => 'Unauthorized. Please sign in again.']);
     }
     $payload = json_decode((string) base64_decode($parts[0], true), true);
@@ -71,10 +179,68 @@ function collection_name($value): string
     return $collection;
 }
 
-function table_name(): string
+function table_prefix(): string
 {
-    $prefix = defined('CMS_DB_TABLE_PREFIX') ? preg_replace('/[^a-zA-Z0-9_]/', '', CMS_DB_TABLE_PREFIX) : '';
-    return $prefix . 'cms_items';
+    return defined('CMS_DB_TABLE_PREFIX') ? preg_replace('/[^a-zA-Z0-9_]/', '', CMS_DB_TABLE_PREFIX) : '';
+}
+
+function legacy_table_name(): string
+{
+    return table_prefix() . 'cms_items';
+}
+
+function collection_table_name(string $collection): string
+{
+    collection_name($collection);
+    return table_prefix() . 'cms_' . $collection;
+}
+
+function collection_columns(string $collection): array
+{
+    $common = ['id', 'published_at', 'published', 'sort_order', 'created_at', 'updated_at'];
+    $columns = [
+        'news' => ['title_en', 'title_ar', 'body_en', 'body_ar', 'image_path'],
+        'home_testimonials' => ['title_en', 'title_ar', 'subtitle_en', 'subtitle_ar', 'body_en', 'body_ar', 'image_path'],
+        'program_testimonials' => ['title_en', 'title_ar', 'body_en', 'body_ar', 'program'],
+        'team' => ['title_en', 'title_ar', 'subtitle_en', 'subtitle_ar', 'image_path'],
+        'podcasts' => ['title_en', 'title_ar', 'subtitle_en', 'subtitle_ar', 'external_url', 'shorts_json'],
+        'reports' => ['title_en', 'title_ar', 'subtitle_en', 'subtitle_ar', 'body_en', 'body_ar', 'image_path', 'media_path', 'external_url', 'filter_id'],
+        'stories' => ['title_en', 'title_ar', 'subtitle_en', 'subtitle_ar', 'body_en', 'body_ar', 'image_path', 'external_url', 'filter_id'],
+        'certificates' => ['title_en', 'title_ar', 'certificate_type', 'birthdate', 'program', 'media_path', 'external_url'],
+        'workspace_images' => ['title_en', 'title_ar', 'program', 'image_path'],
+        'gallery' => ['title_en', 'title_ar', 'image_path'],
+        'links' => ['title_en', 'title_ar', 'external_url', 'image_path', 'icon_key'],
+        'filters' => ['title_en', 'title_ar', 'program'],
+    ];
+    return array_values(array_unique(array_merge($common, $columns[$collection] ?? [])));
+}
+
+function column_definition(string $column): string
+{
+    $definitions = [
+        'id' => "`id` VARCHAR(100) NOT NULL",
+        'title_en' => "`title_en` VARCHAR(500) NOT NULL DEFAULT ''",
+        'title_ar' => "`title_ar` VARCHAR(500) NOT NULL DEFAULT ''",
+        'body_en' => "`body_en` MEDIUMTEXT NULL",
+        'body_ar' => "`body_ar` MEDIUMTEXT NULL",
+        'subtitle_en' => "`subtitle_en` VARCHAR(1000) NOT NULL DEFAULT ''",
+        'subtitle_ar' => "`subtitle_ar` VARCHAR(1000) NOT NULL DEFAULT ''",
+        'image_path' => "`image_path` VARCHAR(2000) NOT NULL DEFAULT ''",
+        'media_path' => "`media_path` VARCHAR(2000) NOT NULL DEFAULT ''",
+        'external_url' => "`external_url` VARCHAR(2000) NOT NULL DEFAULT ''",
+        'icon_key' => "`icon_key` VARCHAR(100) NOT NULL DEFAULT 'website'",
+        'program' => "`program` VARCHAR(200) NOT NULL DEFAULT ''",
+        'certificate_type' => "`certificate_type` VARCHAR(500) NOT NULL DEFAULT ''",
+        'birthdate' => "`birthdate` VARCHAR(40) NOT NULL DEFAULT ''",
+        'published_at' => "`published_at` VARCHAR(40) NOT NULL DEFAULT ''",
+        'published' => "`published` TINYINT(1) NOT NULL DEFAULT 0",
+        'sort_order' => "`sort_order` INT NOT NULL DEFAULT 0",
+        'filter_id' => "`filter_id` VARCHAR(500) NOT NULL DEFAULT ''",
+        'shorts_json' => "`shorts_json` MEDIUMTEXT NULL",
+        'created_at' => "`created_at` VARCHAR(40) NOT NULL DEFAULT ''",
+        'updated_at' => "`updated_at` VARCHAR(40) NOT NULL DEFAULT ''",
+    ];
+    return $definitions[$column];
 }
 
 function db_configured(): bool
@@ -119,6 +285,38 @@ function write_json_items(string $collection, array $items): void
     fclose($handle);
 }
 
+function save_json_item(array $item): void
+{
+    $items = array_values(array_filter(read_json_items($item['collection']), function (array $candidate) use ($item): bool {
+        return ($candidate['id'] ?? '') !== $item['id'];
+    }));
+    $items[] = $item;
+    write_json_items($item['collection'], $items);
+}
+
+function delete_json_item(string $collection, string $id): void
+{
+    write_json_items($collection, array_values(array_filter(read_json_items($collection), function (array $item) use ($id): bool {
+        return ($item['id'] ?? '') !== $id;
+    })));
+}
+
+function reorder_json_items(string $collection, array $ids): void
+{
+    $positions = [];
+    foreach ($ids as $position => $id) {
+        if (is_string($id)) $positions[$id] = $position;
+    }
+    write_json_items($collection, array_map(function (array $item) use ($positions): array {
+        $id = (string) ($item['id'] ?? '');
+        if (array_key_exists($id, $positions)) {
+            $item['sort_order'] = $positions[$id];
+            $item['updated_at'] = gmdate('c');
+        }
+        return $item;
+    }, read_json_items($collection)));
+}
+
 function pdo(): PDO
 {
     static $pdo = null;
@@ -141,45 +339,197 @@ function pdo(): PDO
     }
 }
 
+function storage_status(): array
+{
+    if (!db_configured()) {
+        return [
+            'storage' => 'json',
+            'database_connected' => false,
+            'message' => 'Using JSON storage. MySQL is not configured.',
+        ];
+    }
+
+    $charset = defined('CMS_DB_CHARSET') ? CMS_DB_CHARSET : 'utf8mb4';
+    $dsn = 'mysql:host=' . CMS_DB_HOST . ';dbname=' . CMS_DB_NAME . ';charset=' . $charset;
+    try {
+        $pdo = new PDO($dsn, CMS_DB_USER, CMS_DB_PASSWORD, [
+            PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+            PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+            PDO::ATTR_EMULATE_PREPARES => false,
+        ]);
+        init_schema($pdo);
+        return [
+            'storage' => 'mysql',
+            'database_connected' => true,
+            'message' => 'MySQL connected and CMS tables are ready.',
+        ];
+    } catch (Throwable $error) {
+        return [
+            'storage' => 'mysql',
+            'database_connected' => false,
+            'message' => 'MySQL is configured but the CMS could not connect or prepare tables.',
+        ];
+    }
+}
+
+/*
+ * Schema version: a fingerprint of every table definition. Bump SCHEMA_REVISION when a migration
+ * step changes without the columns changing (for example a new backfill).
+ */
+const SCHEMA_REVISION = 2;
+
+function schema_fingerprint(): string
+{
+    $definition = [];
+    foreach (COLLECTIONS as $collection) {
+        $definition[$collection] = array_map('column_definition', collection_columns($collection));
+    }
+    return SCHEMA_REVISION . '-' . md5((string) json_encode($definition));
+}
+
+function meta_table_name(): string
+{
+    return table_prefix() . 'cms_meta';
+}
+
+/* One small lookup; null when the meta table does not exist yet. */
+function stored_schema_version(PDO $pdo): ?string
+{
+    try {
+        $statement = $pdo->prepare('SELECT `meta_value` FROM `' . meta_table_name() . '` WHERE `meta_key` = :key');
+        $statement->execute([':key' => 'schema_version']);
+        $value = $statement->fetchColumn();
+        return $value === false ? null : (string) $value;
+    } catch (Throwable $error) {
+        return null;
+    }
+}
+
+function store_schema_version(PDO $pdo, string $version): void
+{
+    $table = meta_table_name();
+    $pdo->exec("
+        CREATE TABLE IF NOT EXISTS `$table` (
+            `meta_key` VARCHAR(100) NOT NULL,
+            `meta_value` VARCHAR(200) NOT NULL DEFAULT '',
+            PRIMARY KEY (`meta_key`)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+    ");
+    $statement = $pdo->prepare("INSERT INTO `$table` (`meta_key`, `meta_value`) VALUES ('schema_version', :value)
+        ON DUPLICATE KEY UPDATE `meta_value` = VALUES(`meta_value`)");
+    $statement->execute([':value' => $version]);
+}
+
+/*
+ * Creates and migrates the CMS tables only when the schema definition changed since the last run.
+ * Before this check, every request re-inspected all tables and ran ALTER statements.
+ */
 function init_schema(PDO $pdo): void
 {
     static $done = false;
     if ($done) return;
-    $table = table_name();
+    $version = schema_fingerprint();
+    if (stored_schema_version($pdo) === $version) {
+        $done = true;
+        return;
+    }
+    foreach (COLLECTIONS as $collection) {
+        create_collection_table($pdo, $collection);
+        sync_collection_table($pdo, $collection);
+    }
+    backfill_report_links($pdo);
+    store_schema_version($pdo, $version);
+    $done = true;
+}
+
+function create_collection_table(PDO $pdo, string $collection): void
+{
+    $table = collection_table_name($collection);
+    $columns = array_map('column_definition', collection_columns($collection));
+    $indexes = [
+        'PRIMARY KEY (`row_id`)',
+        'UNIQUE KEY `uniq_id` (`id`)',
+        'KEY `idx_order` (`published`, `sort_order`, `published_at`)',
+    ];
+    if ($collection === 'certificates') {
+        $indexes[] = 'KEY `idx_certificate_lookup` (`program`, `birthdate`)';
+    }
+    $schema = implode(",\n            ", array_merge(["`row_id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT"], $columns, $indexes));
     $pdo->exec("
         CREATE TABLE IF NOT EXISTS `$table` (
-            `row_id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
-            `id` VARCHAR(100) NOT NULL,
-            `collection` VARCHAR(50) NOT NULL,
-            `title_en` VARCHAR(500) NOT NULL DEFAULT '',
-            `title_ar` VARCHAR(500) NOT NULL DEFAULT '',
-            `body_en` MEDIUMTEXT NULL,
-            `body_ar` MEDIUMTEXT NULL,
-            `subtitle_en` VARCHAR(1000) NOT NULL DEFAULT '',
-            `subtitle_ar` VARCHAR(1000) NOT NULL DEFAULT '',
-            `image_path` VARCHAR(2000) NOT NULL DEFAULT '',
-            `media_path` VARCHAR(2000) NOT NULL DEFAULT '',
-            `external_url` VARCHAR(2000) NOT NULL DEFAULT '',
-            `program` VARCHAR(200) NOT NULL DEFAULT '',
-            `certificate_code` VARCHAR(200) NOT NULL DEFAULT '',
-            `certificate_type` VARCHAR(500) NOT NULL DEFAULT '',
-            `first_name` VARCHAR(200) NOT NULL DEFAULT '',
-            `birthdate` VARCHAR(40) NOT NULL DEFAULT '',
-            `published_at` VARCHAR(40) NOT NULL DEFAULT '',
-            `published` TINYINT(1) NOT NULL DEFAULT 0,
-            `featured` TINYINT(1) NOT NULL DEFAULT 0,
-            `sort_order` INT NOT NULL DEFAULT 0,
-            `filter_id` VARCHAR(100) NOT NULL DEFAULT '',
-            `shorts_json` MEDIUMTEXT NULL,
-            `created_at` VARCHAR(40) NOT NULL DEFAULT '',
-            `updated_at` VARCHAR(40) NOT NULL DEFAULT '',
-            PRIMARY KEY (`row_id`),
-            UNIQUE KEY `uniq_collection_id` (`collection`, `id`),
-            KEY `idx_collection_order` (`collection`, `published`, `sort_order`, `published_at`),
-            KEY `idx_certificate_lookup` (`collection`, `program`, `birthdate`)
+            $schema
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
     ");
-    $done = true;
+}
+
+function table_columns(PDO $pdo, string $table): array
+{
+    $columns = [];
+    foreach ($pdo->query("SHOW COLUMNS FROM `$table`")->fetchAll() as $row) {
+        $field = (string) ($row['Field'] ?? '');
+        if ($field !== '') $columns[] = $field;
+    }
+    return $columns;
+}
+
+function table_indexes(PDO $pdo, string $table): array
+{
+    $indexes = [];
+    foreach ($pdo->query("SHOW INDEX FROM `$table`")->fetchAll() as $row) {
+        $key = (string) ($row['Key_name'] ?? '');
+        if ($key !== '') $indexes[$key] = true;
+    }
+    return array_keys($indexes);
+}
+
+function sync_collection_table(PDO $pdo, string $collection): void
+{
+    $table = collection_table_name($collection);
+    $allowed = array_merge(['row_id'], collection_columns($collection));
+    $indexes = table_indexes($pdo, $table);
+    foreach (['uniq_collection_id', 'idx_collection_order', 'idx_certificate_lookup'] as $index) {
+        if (in_array($index, $indexes, true)) {
+            $pdo->exec("ALTER TABLE `$table` DROP INDEX `$index`");
+        }
+    }
+
+    $existing = table_columns($pdo, $table);
+    foreach (collection_columns($collection) as $column) {
+        if (!in_array($column, $existing, true)) {
+            $pdo->exec("ALTER TABLE `$table` ADD COLUMN " . column_definition($column));
+        }
+    }
+    if (in_array('filter_id', table_columns($pdo, $table), true)) {
+        $pdo->exec("ALTER TABLE `$table` MODIFY COLUMN " . column_definition('filter_id'));
+    }
+
+    $indexes = table_indexes($pdo, $table);
+    if (!in_array('uniq_id', $indexes, true)) {
+        $pdo->exec("ALTER TABLE `$table` ADD UNIQUE KEY `uniq_id` (`id`)");
+    }
+    if (!in_array('idx_order', $indexes, true)) {
+        $pdo->exec("ALTER TABLE `$table` ADD KEY `idx_order` (`published`, `sort_order`, `published_at`)");
+    }
+    if ($collection === 'certificates' && !in_array('idx_certificate_lookup', $indexes, true)) {
+        $pdo->exec("ALTER TABLE `$table` ADD KEY `idx_certificate_lookup` (`program`, `birthdate`)");
+    }
+}
+
+function backfill_report_links(PDO $pdo): void
+{
+    $table = collection_table_name('reports');
+    $links = [
+        'report-core-2025' => 'https://drive.google.com/file/d/1eZz_EfRrp96CKyt_wrvOMn26746ksAKj/view',
+        'report-programming' => 'https://drive.google.com/file/d/1OYgh6yQ_L0XKDmxdq4ANmHFx7CFfrRCH/view',
+    ];
+    $statement = $pdo->prepare("UPDATE `$table` SET `external_url` = :external_url, `updated_at` = :updated_at WHERE `id` = :id AND (`external_url` = '' OR `external_url` IS NULL) AND (`media_path` = '' OR `media_path` IS NULL)");
+    foreach ($links as $id => $externalUrl) {
+        $statement->execute([
+            ':id' => $id,
+            ':external_url' => $externalUrl,
+            ':updated_at' => gmdate('c'),
+        ]);
+    }
 }
 
 function normalize_certificate_code(string $value): string
@@ -201,16 +551,16 @@ function public_certificate_payload(array $item): array
         'certificate_type' => clean_string($item['certificate_type'] ?? '', 500),
         'program' => clean_string($item['program'] ?? ($item['body_en'] ?? ''), 1000),
         'issued_at' => clean_string($item['published_at'] ?? '', 40),
-        'file_url' => clean_string(($item['media_path'] ?? '') ?: ($item['external_url'] ?? ''), 2000),
+        'file_url' => certificate_file_url($item),
     ];
 }
 
-function row_to_item(array $row): array
+function row_to_item(array $row, string $collection = ''): array
 {
     $shorts = json_decode((string) ($row['shorts_json'] ?? '[]'), true);
     return [
         'id' => (string) ($row['id'] ?? ''),
-        'collection' => (string) ($row['collection'] ?? ''),
+        'collection' => $collection ?: (string) ($row['collection'] ?? ''),
         'title_en' => (string) ($row['title_en'] ?? ''),
         'title_ar' => (string) ($row['title_ar'] ?? ''),
         'body_en' => (string) ($row['body_en'] ?? ''),
@@ -220,6 +570,7 @@ function row_to_item(array $row): array
         'image_path' => (string) ($row['image_path'] ?? ''),
         'media_path' => (string) ($row['media_path'] ?? ''),
         'external_url' => (string) ($row['external_url'] ?? ''),
+        'icon_key' => (string) ($row['icon_key'] ?? 'website'),
         'program' => (string) ($row['program'] ?? ''),
         'certificate_code' => (string) ($row['certificate_code'] ?? ''),
         'certificate_type' => (string) ($row['certificate_type'] ?? ''),
@@ -249,6 +600,14 @@ function normalize_item(array $input, string $collection, ?array $existing = nul
             'youtube_url' => clean_string($short['youtube_url'] ?? '', 2000),
         ];
     }
+    $externalUrl = clean_string($input['external_url'] ?? '', 2000);
+    if ($collection === 'links') {
+        $isRelative = substr($externalUrl, 0, 1) === '/' && substr($externalUrl, 0, 2) !== '//';
+        $isAllowedScheme = (bool) preg_match('/^(https?:\/\/|mailto:|tel:)/i', $externalUrl);
+        if ($externalUrl === '' || (!$isRelative && !$isAllowedScheme)) {
+            respond(400, ['ok' => false, 'message' => 'Links must use https://, http://, mailto:, tel:, or an internal path beginning with /.']);
+        }
+    }
     return [
         'id' => clean_string($input['id'] ?? '') ?: bin2hex(random_bytes(8)),
         'collection' => $collection,
@@ -260,7 +619,8 @@ function normalize_item(array $input, string $collection, ?array $existing = nul
         'subtitle_ar' => clean_string($input['subtitle_ar'] ?? '', 1000),
         'image_path' => clean_string($input['image_path'] ?? '', 2000),
         'media_path' => clean_string($input['media_path'] ?? '', 2000),
-        'external_url' => clean_string($input['external_url'] ?? '', 2000),
+        'external_url' => $externalUrl,
+        'icon_key' => clean_string($input['icon_key'] ?? 'website', 100),
         'program' => clean_string($input['program'] ?? '', 200),
         'certificate_code' => clean_string($input['certificate_code'] ?? '', 200),
         'certificate_type' => clean_string($input['certificate_type'] ?? '', 500),
@@ -270,7 +630,7 @@ function normalize_item(array $input, string $collection, ?array $existing = nul
         'published' => (bool) ($input['published'] ?? false),
         'featured' => (bool) ($input['featured'] ?? false),
         'sort_order' => (int) ($input['sort_order'] ?? 0),
-        'filter_id' => clean_string($input['filter_id'] ?? '', 100),
+        'filter_id' => clean_string($input['filter_id'] ?? '', 500),
         'shorts' => $shorts,
         'created_at' => $existing['created_at'] ?? $now,
         'updated_at' => $now,
@@ -285,16 +645,29 @@ function find_item(string $collection, string $id): ?array
         }
         return null;
     }
-    $table = table_name();
-    $statement = pdo()->prepare("SELECT * FROM `$table` WHERE `collection` = :collection AND `id` = :id LIMIT 1");
-    $statement->execute(['collection' => $collection, 'id' => $id]);
+    $table = collection_table_name($collection);
+    $statement = pdo()->prepare("SELECT * FROM `$table` WHERE `id` = :id LIMIT 1");
+    $statement->execute(['id' => $id]);
     $row = $statement->fetch();
-    return is_array($row) ? row_to_item($row) : null;
+    return is_array($row) ? row_to_item($row, $collection) : null;
 }
 
 function read_items(string $collection, bool $admin = false): array
 {
     if (!$admin && $collection === 'certificates') return [];
+    $items = read_items_raw($collection, $admin);
+    if ($collection === 'certificates') {
+        // Direct certificate URLs are blocked, so the dashboard gets short-lived signed links.
+        $items = array_map(function (array $item): array {
+            $item['file_url'] = certificate_file_url($item);
+            return $item;
+        }, $items);
+    }
+    return $items;
+}
+
+function read_items_raw(string $collection, bool $admin): array
+{
     if (!db_configured()) {
         $items = read_json_items($collection);
         if (!$admin) {
@@ -308,113 +681,123 @@ function read_items(string $collection, bool $admin = false): array
         });
         return $items;
     }
-    $table = table_name();
-    $sql = "SELECT * FROM `$table` WHERE `collection` = :collection";
-    $params = ['collection' => $collection];
-    if (!$admin) $sql .= " AND `published` = 1";
+    $table = collection_table_name($collection);
+    $sql = "SELECT * FROM `$table`";
+    $params = [];
+    if (!$admin) $sql .= " WHERE `published` = 1";
     $sql .= " ORDER BY `sort_order` ASC, `published_at` DESC";
     $statement = pdo()->prepare($sql);
     $statement->execute($params);
-    return array_map('row_to_item', $statement->fetchAll());
+    return array_map(function (array $row) use ($collection): array {
+        return row_to_item($row, $collection);
+    }, $statement->fetchAll());
 }
 
 function save_item(array $item): array
 {
     if (!db_configured()) {
-        $items = array_values(array_filter(read_json_items($item['collection']), function (array $candidate) use ($item): bool {
-            return ($candidate['id'] ?? '') !== $item['id'];
-        }));
-        $items[] = $item;
-        write_json_items($item['collection'], $items);
+        save_json_item($item);
         return $item;
     }
-    $table = table_name();
+    $table = collection_table_name($item['collection']);
+    $columns = collection_columns($item['collection']);
+    $params = [];
+    foreach ($columns as $column) {
+        if ($column === 'published') {
+            $params[$column] = $item['published'] ? 1 : 0;
+        } elseif ($column === 'shorts_json') {
+            $params[$column] = json_encode($item['shorts'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        } else {
+            $params[$column] = $item[$column] ?? '';
+        }
+    }
+    $columnSql = implode(', ', array_map(function (string $column): string {
+        return "`$column`";
+    }, $columns));
+    $valueSql = implode(', ', array_map(function (string $column): string {
+        return ":$column";
+    }, $columns));
+    $updateColumns = array_filter($columns, function (string $column): bool {
+        return $column !== 'id' && $column !== 'created_at';
+    });
+    $updateSql = implode(', ', array_map(function (string $column): string {
+        return "`$column` = VALUES(`$column`)";
+    }, $updateColumns));
     $sql = "
-        INSERT INTO `$table` (
-            `id`, `collection`, `title_en`, `title_ar`, `body_en`, `body_ar`, `subtitle_en`, `subtitle_ar`,
-            `image_path`, `media_path`, `external_url`, `program`, `certificate_code`, `certificate_type`,
-            `first_name`, `birthdate`, `published_at`, `published`, `featured`, `sort_order`, `filter_id`,
-            `shorts_json`, `created_at`, `updated_at`
-        ) VALUES (
-            :id, :collection, :title_en, :title_ar, :body_en, :body_ar, :subtitle_en, :subtitle_ar,
-            :image_path, :media_path, :external_url, :program, :certificate_code, :certificate_type,
-            :first_name, :birthdate, :published_at, :published, :featured, :sort_order, :filter_id,
-            :shorts_json, :created_at, :updated_at
-        )
-        ON DUPLICATE KEY UPDATE
-            `title_en` = VALUES(`title_en`),
-            `title_ar` = VALUES(`title_ar`),
-            `body_en` = VALUES(`body_en`),
-            `body_ar` = VALUES(`body_ar`),
-            `subtitle_en` = VALUES(`subtitle_en`),
-            `subtitle_ar` = VALUES(`subtitle_ar`),
-            `image_path` = VALUES(`image_path`),
-            `media_path` = VALUES(`media_path`),
-            `external_url` = VALUES(`external_url`),
-            `program` = VALUES(`program`),
-            `certificate_code` = VALUES(`certificate_code`),
-            `certificate_type` = VALUES(`certificate_type`),
-            `first_name` = VALUES(`first_name`),
-            `birthdate` = VALUES(`birthdate`),
-            `published_at` = VALUES(`published_at`),
-            `published` = VALUES(`published`),
-            `featured` = VALUES(`featured`),
-            `sort_order` = VALUES(`sort_order`),
-            `filter_id` = VALUES(`filter_id`),
-            `shorts_json` = VALUES(`shorts_json`),
-            `updated_at` = VALUES(`updated_at`)
+        INSERT INTO `$table` ($columnSql)
+        VALUES ($valueSql)
+        ON DUPLICATE KEY UPDATE $updateSql
     ";
-    $params = $item;
-    $params['published'] = $item['published'] ? 1 : 0;
-    $params['featured'] = $item['featured'] ? 1 : 0;
-    $params['shorts_json'] = json_encode($item['shorts'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-    unset($params['shorts']);
     pdo()->prepare($sql)->execute($params);
+    save_json_item($item);
     return $item;
 }
 
 function delete_item(string $collection, string $id): void
 {
     if (!db_configured()) {
-        write_json_items($collection, array_values(array_filter(read_json_items($collection), function (array $item) use ($id): bool {
-            return ($item['id'] ?? '') !== $id;
-        })));
+        delete_json_item($collection, $id);
         return;
     }
-    $table = table_name();
-    $statement = pdo()->prepare("DELETE FROM `$table` WHERE `collection` = :collection AND `id` = :id");
-    $statement->execute(['collection' => $collection, 'id' => $id]);
+    $table = collection_table_name($collection);
+    $statement = pdo()->prepare("DELETE FROM `$table` WHERE `id` = :id");
+    $statement->execute(['id' => $id]);
+    delete_json_item($collection, $id);
 }
 
 function reorder_items(string $collection, array $ids): void
 {
     if (!db_configured()) {
-        $positions = [];
-        foreach ($ids as $position => $id) {
-            if (is_string($id)) $positions[$id] = $position;
-        }
-        write_json_items($collection, array_map(function (array $item) use ($positions): array {
-            $id = (string) ($item['id'] ?? '');
-            if (array_key_exists($id, $positions)) {
-                $item['sort_order'] = $positions[$id];
-                $item['updated_at'] = gmdate('c');
-            }
-            return $item;
-        }, read_json_items($collection)));
+        reorder_json_items($collection, $ids);
         return;
     }
-    $table = table_name();
-    $statement = pdo()->prepare("UPDATE `$table` SET `sort_order` = :sort_order, `updated_at` = :updated_at WHERE `collection` = :collection AND `id` = :id");
+    $table = collection_table_name($collection);
+    $statement = pdo()->prepare("UPDATE `$table` SET `sort_order` = :sort_order, `updated_at` = :updated_at WHERE `id` = :id");
     $now = gmdate('c');
     foreach ($ids as $position => $id) {
         if (!is_string($id)) continue;
         $statement->execute([
             'sort_order' => $position,
             'updated_at' => $now,
-            'collection' => $collection,
             'id' => $id,
         ]);
     }
+    reorder_json_items($collection, $ids);
+}
+
+function table_exists(PDO $pdo, string $table): bool
+{
+    $statement = $pdo->prepare('SHOW TABLES LIKE :table');
+    $statement->execute(['table' => $table]);
+    return (bool) $statement->fetchColumn();
+}
+
+function migrate_legacy_table_storage(): array
+{
+    $pdo = pdo();
+    $legacyTable = legacy_table_name();
+    if (!table_exists($pdo, $legacyTable)) {
+        return ['imported' => 0, 'collections' => []];
+    }
+
+    $imported = 0;
+    $collections = [];
+    foreach (COLLECTIONS as $collection) {
+        $statement = $pdo->prepare("SELECT * FROM `$legacyTable` WHERE `collection` = :collection");
+        $statement->execute(['collection' => $collection]);
+        $rows = $statement->fetchAll();
+        $count = 0;
+        foreach ($rows as $row) {
+            if (!is_array($row)) continue;
+            $candidate = row_to_item($row);
+            $existing = find_item($collection, clean_string($candidate['id'] ?? '', 100));
+            save_item(normalize_item($candidate, $collection, $existing));
+            $count++;
+        }
+        if ($count > 0) $collections[$collection] = $count;
+        $imported += $count;
+    }
+    return ['imported' => $imported, 'collections' => $collections];
 }
 
 function migrate_json_storage(): array
@@ -422,8 +805,9 @@ function migrate_json_storage(): array
     if (!db_configured()) {
         respond(400, ['ok' => false, 'message' => 'Configure MySQL first, then run migration.']);
     }
+    $legacy = migrate_legacy_table_storage();
     if (!defined('CMS_DATA_DIR') || !is_dir(CMS_DATA_DIR)) {
-        return ['imported' => 0, 'collections' => []];
+        return ['imported' => $legacy['imported'], 'collections' => [], 'legacy_table' => $legacy];
     }
     $imported = 0;
     $collections = [];
@@ -442,7 +826,7 @@ function migrate_json_storage(): array
         $collections[$collection] = $count;
         $imported += $count;
     }
-    return ['imported' => $imported, 'collections' => $collections];
+    return ['imported' => $imported + $legacy['imported'], 'collections' => $collections, 'legacy_table' => $legacy];
 }
 
 function image_to_webp(string $source, string $destination, string $mime): bool
@@ -474,15 +858,28 @@ function image_to_webp(string $source, string $destination, string $mime): bool
     return $saved;
 }
 
+function uploaded_file_is_pdf(string $path, string $mime): bool
+{
+    if (in_array($mime, ['application/pdf', 'application/x-pdf', 'application/acrobat', 'application/octet-stream'], true)) {
+        $handle = @fopen($path, 'rb');
+        if ($handle === false) return false;
+        $header = fread($handle, 4);
+        fclose($handle);
+        return $header === '%PDF';
+    }
+    return false;
+}
+
 function upload_file(): void
 {
     $kind = $_POST['kind'] ?? '';
     $allowed = [
         'image' => ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp'],
         'document' => ['application/pdf' => 'pdf'],
+        'certificate' => ['application/pdf' => 'pdf'],
         'video' => ['video/mp4' => 'mp4', 'video/webm' => 'webm'],
     ];
-    $limits = ['image' => 12 * 1024 * 1024, 'document' => 40 * 1024 * 1024, 'video' => 250 * 1024 * 1024];
+    $limits = ['image' => 12 * 1024 * 1024, 'document' => 40 * 1024 * 1024, 'certificate' => 40 * 1024 * 1024, 'video' => 250 * 1024 * 1024];
     if (!isset($allowed[$kind], $_FILES['file']) || !is_uploaded_file($_FILES['file']['tmp_name'])) {
         respond(400, ['ok' => false, 'message' => 'A valid upload is required.']);
     }
@@ -490,11 +887,15 @@ function upload_file(): void
         respond(413, ['ok' => false, 'message' => 'The uploaded file is too large or incomplete.']);
     }
     $mime = (new finfo(FILEINFO_MIME_TYPE))->file($_FILES['file']['tmp_name']);
+    if (($kind === 'document' || $kind === 'certificate') && uploaded_file_is_pdf($_FILES['file']['tmp_name'], $mime)) {
+        $mime = 'application/pdf';
+    }
     if (!isset($allowed[$kind][$mime])) {
         respond(415, ['ok' => false, 'message' => 'This file format is not allowed.']);
     }
 
-    $folder = CMS_UPLOAD_DIR . '/' . $kind;
+    $subfolder = $kind === 'certificate' ? 'document/certificates' : $kind;
+    $folder = CMS_UPLOAD_DIR . '/' . $subfolder;
     if (!is_dir($folder) && !mkdir($folder, 0755, true) && !is_dir($folder)) {
         respond(500, ['ok' => false, 'message' => 'Unable to create the upload directory.']);
     }
@@ -503,17 +904,23 @@ function upload_file(): void
     $destination = $folder . '/' . $base . '.' . $extension;
 
     if ($kind === 'image') {
-        if (!image_to_webp($_FILES['file']['tmp_name'], $folder . '/' . $base . '.webp', $mime)) {
+        if ($mime === 'image/webp') {
+            if (!move_uploaded_file($_FILES['file']['tmp_name'], $folder . '/' . $base . '.webp')) {
+                respond(500, ['ok' => false, 'message' => 'Unable to store the uploaded image.']);
+            }
+        } elseif (!image_to_webp($_FILES['file']['tmp_name'], $folder . '/' . $base . '.webp', $mime)) {
             respond(500, ['ok' => false, 'message' => 'WebP conversion is unavailable. Enable PHP GD with WebP support in cPanel.']);
         }
         $extension = 'webp';
     } elseif (!move_uploaded_file($_FILES['file']['tmp_name'], $destination)) {
         respond(500, ['ok' => false, 'message' => 'Unable to store the uploaded file.']);
     }
-    respond(200, ['ok' => true, 'path' => CMS_UPLOAD_URL . '/' . $kind . '/' . $base . '.' . $extension]);
+    respond(200, ['ok' => true, 'path' => CMS_UPLOAD_URL . '/' . $subfolder . '/' . $base . '.' . $extension]);
 }
 
 $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
+
+if ($method === 'GET' && ($_GET['action'] ?? '') === 'certificate_file') serve_certificate_file();
 
 if ($method === 'GET') {
     $collection = collection_name($_GET['collection'] ?? '');
@@ -529,6 +936,7 @@ $body = strpos($contentType, 'multipart/form-data') === 0 ? $_POST : request_bod
 $action = $body['action'] ?? '';
 
 if ($action === 'login') {
+    rate_limit_check('login', 5, 15 * 60, 'Too many failed sign-in attempts. Try again in 15 minutes.');
     $username = clean_string($body['username'] ?? '', 200);
     $password = is_string($body['password'] ?? null) ? $body['password'] : '';
     $passwordMatches = defined('ADMIN_PASSWORD_HASH')
@@ -540,14 +948,18 @@ if ($action === 'login') {
         $passwordMatches = hash_equals(ADMIN_PASSWORD_PBKDF2, $candidate);
     }
     if (!hash_equals(ADMIN_USERNAME, $username) || !$passwordMatches) {
+        rate_limit_record('login', 15 * 60);
         usleep(500000);
         respond(401, ['ok' => false, 'message' => 'Incorrect username or password.']);
     }
+    rate_limit_clear('login');
     if (db_configured()) pdo();
     respond(200, ['ok' => true, 'token' => token_for($username, time() + 8 * 60 * 60)]);
 }
 
 if ($action === 'verify_certificate') {
+    rate_limit_check('verify', 20, 10 * 60, 'Too many verification attempts. Please wait 10 minutes and try again.');
+    rate_limit_record('verify', 10 * 60);
     $program = clean_string($body['program'] ?? '', 500);
     $fullName = normalize_lookup_name(clean_string($body['full_name'] ?? '', 500));
     $birthdate = clean_string($body['birthdate'] ?? '', 40);
@@ -556,10 +968,12 @@ if ($action === 'verify_certificate') {
     }
     $items = [];
     if (db_configured()) {
-        $table = table_name();
-        $statement = pdo()->prepare("SELECT * FROM `$table` WHERE `collection` = 'certificates' AND `published` = 1 AND `program` = :program AND `birthdate` = :birthdate");
+        $table = collection_table_name('certificates');
+        $statement = pdo()->prepare("SELECT * FROM `$table` WHERE `published` = 1 AND `program` = :program AND `birthdate` = :birthdate");
         $statement->execute(['program' => $program, 'birthdate' => $birthdate]);
-        $items = array_map('row_to_item', $statement->fetchAll());
+        $items = array_map(function (array $row): array {
+            return row_to_item($row, 'certificates');
+        }, $statement->fetchAll());
     } else {
         $items = array_values(array_filter(read_json_items('certificates'), function (array $item) use ($program, $birthdate): bool {
             return (bool) ($item['published'] ?? false)
@@ -578,8 +992,8 @@ if ($action === 'verify_certificate') {
 
 if ($action === 'certificate_programs') {
     if (db_configured()) {
-        $table = table_name();
-        $statement = pdo()->query("SELECT `program`, `certificate_type` FROM `$table` WHERE `collection` = 'certificates' AND `published` = 1 AND `program` <> '' ORDER BY `certificate_type` ASC, `program` ASC");
+        $table = collection_table_name('certificates');
+        $statement = pdo()->query("SELECT `program`, `certificate_type` FROM `$table` WHERE `published` = 1 AND `program` <> '' ORDER BY `certificate_type` ASC, `program` ASC");
         $programs = [];
         foreach ($statement->fetchAll() as $row) {
             $value = clean_string($row['program'] ?? '', 500);
@@ -607,6 +1021,7 @@ if ($action === 'certificate_programs') {
 }
 
 require_admin();
+if ($action === 'status') respond(200, ['ok' => true, 'status' => storage_status()]);
 if ($action === 'upload') upload_file();
 if ($action === 'migrate_json') respond(200, ['ok' => true, 'migration' => migrate_json_storage()]);
 

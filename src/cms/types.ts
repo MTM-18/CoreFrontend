@@ -9,6 +9,7 @@ export type CmsCollection =
     | "certificates"
     | "workspace_images"
     | "gallery"
+    | "links"
     | "filters";
 
 export type PodcastShort = {
@@ -29,7 +30,10 @@ export type CmsItem = {
     subtitle_ar: string;
     image_path: string;
     media_path: string;
+    /** Signed, short-lived download link the API adds to certificate items. */
+    file_url?: string;
     external_url: string;
+    icon_key: string;
     program: string;
     certificate_code: string;
     certificate_type: string;
@@ -60,6 +64,7 @@ export const CMS_COLLECTIONS: Array<{
     { id: "certificates", label: "Certificates", description: "Private certificate verification records" },
     { id: "workspace_images", label: "Workspace images", description: "Photos for workspace rooms and cafe" },
     { id: "gallery", label: "Photo library", description: "Photo and one caption" },
+    { id: "links", label: "Link hub", description: "Public links, logos, and social icons" },
 ];
 
 export const emptyCmsItem = (collection: CmsCollection): CmsItem => ({
@@ -74,6 +79,7 @@ export const emptyCmsItem = (collection: CmsCollection): CmsItem => ({
     image_path: "",
     media_path: "",
     external_url: "",
+    icon_key: "website",
     program: collection === "program_testimonials" ? "technical-vocational" : "",
     certificate_code: "",
     certificate_type: "",

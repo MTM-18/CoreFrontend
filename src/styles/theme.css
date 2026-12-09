@@ -1,0 +1,68 @@
+/* ------------------------------------------------------------------
+   Core Istanbul theme tokens (brand guidelines, 19agency 2021)
+   Purple #6F2B90 · Orange #F36F21 · Grey #808284
+   Light = the brand look. Dark = night version of the same idea.
+   Switched by the `dark` class on <html> (see index.html + ThemeContext).
+------------------------------------------------------------------- */
+:root {
+    color-scheme: light;
+    --c-bg: 255 255 255;
+    --c-surface: 246 243 248;
+    --c-card: 255 255 255;
+    --c-ink: 30 20 36;
+    --c-muted: 98 90 104;
+    --c-line: 229 223 234;
+    --c-purple: 111 43 144;
+    --c-orange: 243 111 33;
+    --c-peach: 250 197 166;
+    --c-band: 111 43 144;
+    --tile-light: #e6e7e8;
+    --tile-white: #ffffff;
+}
+
+.dark {
+    color-scheme: dark;
+    --c-bg: 21 10 29;
+    --c-surface: 28 14 38;
+    --c-card: 34 18 45;
+    --c-ink: 245 238 248;
+    --c-muted: 189 178 196;
+    --c-line: 58 37 71;
+    --c-purple: 180 130 210;
+    --c-orange: 243 111 33;
+    --c-peach: 250 197 166;
+    --c-band: 78 26 103;
+    --tile-light: #3a2547;
+    --tile-white: #2a1636;
+}
+
+/* The brand glow, kept from the original site and retuned to brand colours.
+   Used behind the hero and the footer only. */
+.core-glow {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background:
+        radial-gradient(50% 45% at 10% 15%, rgb(111 43 144 / 0.16), transparent 72%),
+        radial-gradient(38% 34% at 90% 12%, rgb(243 111 33 / 0.22), transparent 72%),
+        radial-gradient(42% 38% at 85% 90%, rgb(243 111 33 / 0.14), transparent 74%);
+}
+.dark .core-glow {
+    background:
+        radial-gradient(55% 48% at 10% 15%, rgb(111 43 144 / 0.42), transparent 74%),
+        radial-gradient(40% 36% at 90% 12%, rgb(243 111 33 / 0.40), transparent 72%),
+        radial-gradient(44% 40% at 85% 90%, rgb(243 111 33 / 0.26), transparent 74%);
+}
+
+/* Page-wide version: pinned to the screen behind all content. */
+.core-glow.core-glow-page {
+    position: fixed;
+    z-index: -1;
+}
+
+/* Circular reveal used by the theme switch (View Transitions API). */
+::view-transition-old(root),
+::view-transition-new(root) {
+    animation: none;
+    mix-blend-mode: normal;
+}
